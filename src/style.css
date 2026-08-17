@@ -1,0 +1,504 @@
+:root {
+  --gold: #c9a227;
+  --red: #7a1f1f;
+  --red-light: #9e3a3a;
+  --ink: #2b2b2b;
+  --paper: #f4ece0;
+  --wall: #b5473f;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 全局兜底：确保 hidden 属性始终能隐藏元素，
+   不被 .xxx { display: flex/grid } 之类的类选择器覆盖 */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  overscroll-behavior: none;
+}
+
+/* 顶栏 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.topbar h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+.topbar-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ghost-btn {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.ghost-btn.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink);
+}
+.locate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.locate-btn.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink);
+}
+.locate-btn .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+.locate-btn.active .dot {
+  background: #1f7a3a;
+  animation: pulse 1.4s infinite;
+}
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(31, 122, 58, 0.6); }
+  100% { box-shadow: 0 0 0 8px rgba(31, 122, 58, 0); }
+}
+
+/* 地图区：视口固定，内部 stage 通过 transform 缩放/平移 */
+.map-wrap {
+  height: calc(100% - 56px);
+  overflow: hidden;
+  position: relative;
+  background: #e8e2d6;
+  touch-action: none; /* 由 JS 接管手势 */
+}
+.map-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  max-width: 560px;
+  /* 水平居中：左右各留白由 JS 初始平移处理，这里默认贴左上 */
+  transform-origin: 0 0;
+  will-change: transform;
+  --zoom: 1;
+}
+.map-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.markers {
+  position: absolute;
+  inset: 0;
+}
+
+/* 交互点：用百分比定位，随图片缩放；反向缩放保持视觉大小 */
+.marker {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom)));
+  transform-origin: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+.marker .m-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 1px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s;
+}
+.marker .m-label {
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.82);
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.marker.active .m-dot {
+  background: var(--gold);
+  transform: scale(1.3);
+}
+.marker.here .m-dot {
+  background: #1f7a3a;
+  animation: pulse 1.4s infinite;
+}
+/* 校准模式下点更大更好拖 */
+.calibrating .marker .m-dot {
+  width: 11px;
+  height: 11px;
+  background: #1257c7;
+  cursor: grab;
+}
+
+/* 缩放控制按钮 */
+.zoom-ctrl {
+  position: absolute;
+  right: 12px;
+  bottom: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zoom-ctrl button {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  line-height: 1;
+}
+.zoom-ctrl button:active {
+  background: var(--gold);
+}
+
+/* 校准工具条 */
+.calib-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #1257c7;
+  color: #fff;
+  font-size: 13px;
+}
+.calib-bar span {
+  flex: 1;
+}
+.calib-bar button {
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+#exportBtn {
+  background: #fff;
+  color: #1257c7;
+  font-weight: 600;
+}
+
+/* 添加锚点模式工具条（复用 calib-bar，换个主色） */
+.add-bar {
+  background: #1f7a3a;
+}
+/* 添加模式下地图区域用十字光标提示可点击落点 */
+.adding .map-wrap {
+  cursor: crosshair;
+}
+
+/* 添加锚点弹窗 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal {
+  width: 100%;
+  max-width: 320px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+}
+.modal h3 {
+  margin: 0 0 14px;
+  font-size: 17px;
+  color: var(--ink);
+}
+.modal-field {
+  display: block;
+  margin-bottom: 12px;
+}
+.modal-field span {
+  display: block;
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 4px;
+}
+.modal-field input {
+  width: 100%;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 15px;
+}
+.modal-field input:focus {
+  outline: none;
+  border-color: #1f7a3a;
+}
+.modal-coord {
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: #888;
+}
+.modal-coord span {
+  color: var(--ink);
+  font-weight: 600;
+}
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.modal-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 9px 18px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.modal-btn.ghost {
+  background: #eee;
+  color: #444;
+}
+.modal-btn.primary {
+  background: #1f7a3a;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 就近提示 */
+.nearby-tip {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #fff;
+  border-left: 4px solid #1f7a3a;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+.nearby-tip span {
+  flex: 1;
+  font-size: 14px;
+}
+.nearby-tip button {
+  border: none;
+  background: #1f7a3a;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.nearby-tip #nearbyClose {
+  background: transparent;
+  color: #999;
+  font-size: 20px;
+  padding: 0 4px;
+}
+
+/* 底部讲解卡 */
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(0, 0, 0, 0.4);
+  animation: fadeIn 0.25s ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.25);
+  padding: 8px 20px 28px;
+  animation: slideUp 0.25s ease;
+}
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.sheet-handle {
+  width: 40px;
+  height: 4px;
+  background: #ddd;
+  border-radius: 2px;
+  margin: 8px auto 12px;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet-head h2 {
+  margin: 0;
+  font-size: 22px;
+  color: var(--red);
+  letter-spacing: 1px;
+}
+.sheet-head button {
+  border: none;
+  background: transparent;
+  font-size: 26px;
+  color: #999;
+  line-height: 1;
+}
+.sheet-intro {
+  color: var(--red-light);
+  font-size: 15px;
+  margin: 6px 0 14px;
+}
+/* 现代类比卡 */
+.sheet-analogy {
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #7a1f1f 0%, #9e3a3a 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(122, 31, 31, 0.25);
+}
+.analogy-tag {
+  font-size: 12px;
+  color: var(--gold);
+  font-weight: 600;
+  margin-bottom: 6px;
+  letter-spacing: 0.5px;
+}
+.analogy-text {
+  font-size: 16px;
+  line-height: 1.7;
+}
+.analogy-text b {
+  color: #ffe9a8;
+  font-weight: 700;
+}
+.sheet-story {
+  font-size: 16px;
+  line-height: 1.8;
+  color: #333;
+  margin: 0 0 20px;
+}
+/* 趣闻轶事 */
+.sheet-facts {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  background: #faf6ee;
+  border: 1px solid #ece0c8;
+  border-radius: 10px;
+}
+.facts-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--red);
+}
+.facts-list {
+  margin: 0;
+  padding-left: 4px;
+  list-style: none;
+}
+.facts-list li {
+  position: relative;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #444;
+  padding: 0 0 10px 20px;
+}
+.facts-list li:last-child {
+  padding-bottom: 0;
+}
+.facts-list li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.sheet-actions {
+  display: flex;
+  gap: 12px;
+}
+.play-btn,
+.stop-btn {
+  flex: 1;
+  border: none;
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.play-btn {
+  background: var(--gold);
+  color: var(--ink);
+}
+.stop-btn {
+  background: #eee;
+  color: #666;
+}
