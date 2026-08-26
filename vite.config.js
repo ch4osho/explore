@@ -102,6 +102,10 @@ function landmarkWriter() {
 }
 
 export default defineConfig({
+  // GitHub Pages 部署在 https://<user>.github.io/beijing-travel/ 子路径下，
+  // 需要设置 base，Vite 才会给资源引用加上正确的前缀。
+  // 本地 dev（base 为 '/'）不受影响：仅生产构建时应用此前缀。
+  base: process.env.NODE_ENV === 'production' ? '/beijing-travel/' : '/',
   // basicSsl 生成自签名证书，让开发服务器走 https，
   // 以满足手机浏览器调用定位（Geolocation）所需的安全上下文
   plugins: [basicSsl(), landmarkWriter()],
