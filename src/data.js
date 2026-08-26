@@ -649,7 +649,7 @@ export const landmarks = [
   },
   {
     id: 'spot-1786534800568',
-    name: '端门1',
+    name: '端门',
     nx: 0.5021, ny: 0.9520,
     lat: 22.56537, lng: 113.86471,
     // lat: 39.91291, lng: 116.39721,

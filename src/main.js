@@ -243,16 +243,14 @@ function onPosition(pos) {
     el.classList.toggle('here', el.dataset.id === lm.id && dist <= TRIGGER_RADIUS)
   })
 
-  // 进入触发半径且不是刚提示过的景点 → 弹提示
+  // 进入触发半径且不是刚提示过的景点 → 自动打开讲解卡并语音播报
   if (dist <= TRIGGER_RADIUS && lm.id !== lastPromptedId) {
     lastPromptedId = lm.id
-    nearbyText.textContent = `您似乎到了「${lm.name}」，播放讲解？`
-    nearbyTip.hidden = false
-    nearbyPlay.onclick = () => {
-      nearbyTip.hidden = true
-      openSheet(lm.id)
-      speak(fullNarration(lm))
-    }
+    nearbyTip.hidden = true
+    openSheet(lm.id)
+    // 先播报到达提示，再接完整讲解；部分手机浏览器要求语音由用户手势触发，
+    // 若此处被拦截，弹窗已打开，用户可手动点“播放讲解”。
+    speak(`您已到达${lm.name}。` + fullNarration(lm))
   }
   // 离开当前景点范围后，允许它再次被提示
   if (dist > TRIGGER_RADIUS * 1.6 && lm.id === lastPromptedId) {
