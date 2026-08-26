@@ -213,7 +213,7 @@ function showDebug(raw, gcj, lm, dist) {
   if (!debugEl) {
     debugEl = document.createElement('div')
     debugEl.style.cssText =
-      'position:fixed;left:6px;bottom:6px;z-index:9999;' +
+      'position:fixed;left:6px;top:56px;z-index:9999;' +
       'background:rgba(0,0,0,.7);color:#0f0;font:11px/1.4 monospace;' +
       'padding:4px 7px;border-radius:6px;white-space:pre;pointer-events:none;'
     document.body.appendChild(debugEl)
