@@ -1,5 +1,6 @@
 import './style.css'
 import { landmarks } from './data.js'
+import { wgs84ToGcj02 } from './coords.js'
 
 // ============ DOM 引用 ============
 const mapWrap = document.getElementById('mapWrap')
@@ -208,7 +209,10 @@ function findNearest(lat, lng) {
 
 function onPosition(pos) {
   const { latitude, longitude } = pos.coords
-  const { lm, dist } = findNearest(latitude, longitude)
+  // 浏览器返回 WGS-84，data.js 锚点为 GCJ-02，先转换再比对，
+  // 否则在国内会有约 500 米的系统性偏移。
+  const { lat, lng } = wgs84ToGcj02(latitude, longitude)
+  const { lm, dist } = findNearest(lat, lng)
   if (!lm) return
 
   // 在地图上标出“当前所在”的最近景点
