@@ -207,24 +207,20 @@ function findNearest(lat, lng) {
   return { lm: best, dist: min }
 }
 
-// 临时调试面板：真机排查定位问题用，验证完连同调用一起删除
+// 临时调试面板：真机排查/记录坐标用。精简为两行，避免遮挡画面。
 let debugEl = null
 function showDebug(raw, gcj, lm, dist) {
   if (!debugEl) {
     debugEl = document.createElement('div')
     debugEl.style.cssText =
-      'position:fixed;left:8px;bottom:8px;z-index:9999;max-width:92vw;' +
-      'background:rgba(0,0,0,.82);color:#0f0;font:12px/1.5 monospace;' +
-      'padding:8px 10px;border-radius:8px;white-space:pre;pointer-events:none;'
+      'position:fixed;left:6px;bottom:6px;z-index:9999;' +
+      'background:rgba(0,0,0,.7);color:#0f0;font:11px/1.4 monospace;' +
+      'padding:4px 7px;border-radius:6px;white-space:pre;pointer-events:none;'
     document.body.appendChild(debugEl)
   }
   debugEl.textContent =
-    `原始WGS84: ${raw.latitude.toFixed(5)}, ${raw.longitude.toFixed(5)}\n` +
-    `转GCJ02  : ${gcj.lat.toFixed(5)}, ${gcj.lng.toFixed(5)}\n` +
-    `GPS精度  : ±${Math.round(raw.accuracy)} m\n` +
-    `最近景点 : ${lm.name}\n` +
-    `锚点坐标 : ${lm.lat}, ${lm.lng}\n` +
-    `距离     : ${dist.toFixed(1)} m  (阈值 ${TRIGGER_RADIUS} m)`
+    `GCJ02 ${gcj.lat.toFixed(5)},${gcj.lng.toFixed(5)} ±${Math.round(raw.accuracy)}m\n` +
+    `${lm.name} ${dist.toFixed(0)}m`
 }
 
 function onPosition(pos) {
