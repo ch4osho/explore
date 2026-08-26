@@ -207,6 +207,26 @@ function findNearest(lat, lng) {
   return { lm: best, dist: min }
 }
 
+// 临时调试面板：真机排查定位问题用，验证完连同调用一起删除
+let debugEl = null
+function showDebug(raw, gcj, lm, dist) {
+  if (!debugEl) {
+    debugEl = document.createElement('div')
+    debugEl.style.cssText =
+      'position:fixed;left:8px;bottom:8px;z-index:9999;max-width:92vw;' +
+      'background:rgba(0,0,0,.82);color:#0f0;font:12px/1.5 monospace;' +
+      'padding:8px 10px;border-radius:8px;white-space:pre;pointer-events:none;'
+    document.body.appendChild(debugEl)
+  }
+  debugEl.textContent =
+    `原始WGS84: ${raw.latitude.toFixed(5)}, ${raw.longitude.toFixed(5)}\n` +
+    `转GCJ02  : ${gcj.lat.toFixed(5)}, ${gcj.lng.toFixed(5)}\n` +
+    `GPS精度  : ±${Math.round(raw.accuracy)} m\n` +
+    `最近景点 : ${lm.name}\n` +
+    `锚点坐标 : ${lm.lat}, ${lm.lng}\n` +
+    `距离     : ${dist.toFixed(1)} m  (阈值 ${TRIGGER_RADIUS} m)`
+}
+
 function onPosition(pos) {
   const { latitude, longitude } = pos.coords
   // 浏览器返回 WGS-84，data.js 锚点为 GCJ-02，先转换再比对，
@@ -214,6 +234,9 @@ function onPosition(pos) {
   const { lat, lng } = wgs84ToGcj02(latitude, longitude)
   const { lm, dist } = findNearest(lat, lng)
   if (!lm) return
+
+  // 临时调试面板：把关键数字显示在屏幕上，便于异地/真机排查定位不触发的原因
+  showDebug(pos.coords, { lat, lng }, lm, dist)
 
   // 在地图上标出“当前所在”的最近景点
   document.querySelectorAll('.marker').forEach((el) => {
