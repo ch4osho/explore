@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8c2b26">
+<title>恭王府参观笔记</title>
+<style>
+:root{
+  --red:#8c2b26;
+  --red-l:#a8322d;
+  --gold:#c9a227;
+  --gold-l:#e3c96a;
+  --bg:#faf7f2;
+  --card:#ffffff;
+  --ink:#2b2622;
+  --ink-2:#5c534b;
+  --ink-3:#8a8078;
+  --line:#e8e0d4;
+  --done:#b9b0a4;
+  --fs:16px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --red:#c0453e;
+    --red-l:#d4574f;
+    --gold:#d9b648;
+    --gold-l:#e8cf7e;
+    --bg:#1a1715;
+    --card:#252220;
+    --ink:#ece6de;
+    --ink-2:#b3a99e;
+    --ink-3:#8a8078;
+    --line:#3a352f;
+    --done:#5c534b;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{font-size:var(--fs);scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  line-height:1.75;
+  -webkit-text-size-adjust:100%;
+  overflow-wrap:break-word;
+}
+
+/* ---------- 顶部 ---------- */
+header{
+  background:linear-gradient(160deg,var(--red) 0%,var(--red-l) 100%);
+  color:#fff;
+  padding:calc(env(safe-area-inset-top, 0px) + 22px) 20px 18px;
+  position:relative;
+  overflow:hidden;
+}
+header::after{
+  content:"福";
+  position:absolute;
+  right:-14px; bottom:-38px;
+  font-size:8rem;
+  color:rgba(255,255,255,.08);
+  font-weight:700;
+  line-height:1;
+  pointer-events:none;
+}
+h1{
+  margin:0 0 6px;
+  font-size:1.45rem;
+  letter-spacing:.06em;
+  font-weight:700;
+}
+.sub{
+  font-size:.78rem;
+  color:rgba(255,255,255,.82);
+  margin:0 0 12px;
+  line-height:1.6;
+}
+.tagline{
+  font-size:.82rem;
+  background:rgba(255,255,255,.14);
+  border-left:3px solid var(--gold-l);
+  padding:8px 12px;
+  border-radius:0 8px 8px 0;
+  line-height:1.7;
+}
+
+/* ---------- 字号调节 ---------- */
+.fsbar{
+  display:flex;gap:8px;align-items:center;
+  margin-top:14px;
+  font-size:.72rem;
+  color:rgba(255,255,255,.85);
+}
+.fsbar button{
+  background:rgba(255,255,255,.16);
+  border:none;color:#fff;
+  font-size:.75rem;
+  padding:5px 11px;
+  border-radius:99px;
+  font-family:inherit;
+}
+.fsbar button:active{background:rgba(255,255,255,.3)}
+
+/* ---------- 标签栏 ---------- */
+nav{
+  position:sticky;top:0;z-index:50;
+  display:flex;
+  background:var(--card);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 1px 8px rgba(0,0,0,.04);
+}
+nav button{
+  flex:1;
+  background:none;border:none;
+  font-family:inherit;
+  font-size:.87rem;
+  color:var(--ink-3);
+  padding:13px 4px 11px;
+  border-bottom:2.5px solid transparent;
+  font-weight:500;
+  transition:color .15s,border-color .15s;
+}
+nav button.on{
+  color:var(--red);
+  border-bottom-color:var(--red);
+  font-weight:700;
+}
+
+/* ---------- 布局 ---------- */
+main{padding:16px 14px calc(40px + var(--safe-b));max-width:640px;margin:0 auto}
+section{display:none}
+section.on{display:block;animation:fade .2s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+h2{
+  font-size:1.05rem;
+  margin:22px 0 10px;
+  padding-left:11px;
+  border-left:4px solid var(--gold);
+  letter-spacing:.03em;
+}
+h2:first-child{margin-top:4px}
+
+/* ---------- 卡片 ---------- */
+.card{
+  background:var(--card);
+  border-radius:14px;
+  border:1px solid var(--line);
+  margin-bottom:10px;
+  overflow:hidden;
+}
+.card>summary{
+  list-style:none;
+  cursor:pointer;
+  padding:14px 15px;
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  font-weight:600;
+  font-size:.95rem;
+  user-select:none;
+}
+.card>summary::-webkit-details-marker{display:none}
+.num{
+  flex:0 0 auto;
+  width:24px;height:24px;
+  border-radius:50%;
+  background:var(--red);
+  color:#fff;
+  font-size:.7rem;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;
+  margin-top:2px;
+}
+summary .tt{flex:1;line-height:1.5}
+summary .tt em{
+  display:block;
+  font-style:normal;
+  font-size:.72rem;
+  font-weight:400;
+  color:var(--ink-3);
+  margin-top:3px;
+  line-height:1.55;
+}
+.arrow{
+  flex:0 0 auto;
+  color:var(--ink-3);
+  font-size:.75rem;
+  margin-top:4px;
+  transition:transform .2s;
+}
+.card[open] .arrow{transform:rotate(90deg)}
+.card[open]>summary{border-bottom:1px solid var(--line)}
+.body{padding:14px 15px 16px;font-size:.9rem;color:var(--ink-2)}
+.body p{margin:0 0 11px}
+.body p:last-child{margin-bottom:0}
+.body strong{color:var(--ink);font-weight:700}
+.hot{color:var(--red);font-weight:700}
+
+.tip{
+  background:rgba(201,162,39,.1);
+  border-left:3px solid var(--gold);
+  padding:9px 12px;
+  border-radius:0 8px 8px 0;
+  font-size:.83rem;
+  margin:12px 0 0;
+  color:var(--ink-2);
+  line-height:1.7;
+}
+.warn{
+  background:rgba(200,60,50,.09);
+  border-left:3px solid var(--red-l);
+  padding:9px 12px;
+  border-radius:0 8px 8px 0;
+  font-size:.83rem;
+  margin:12px 0 0;
+  color:var(--ink-2);
+  line-height:1.7;
+}
+.badge{
+  display:inline-block;
+  font-size:.68rem;
+  background:var(--red);
+  color:#fff;
+  padding:1px 7px;
+  border-radius:99px;
+  vertical-align:middle;
+  margin-left:5px;
+  font-weight:400;
+}
+.badge.g{background:var(--gold);color:#3a2f10}
+
+/* ---------- 打卡清单 ---------- */
+.chk{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  padding:12px 14px;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:12px;
+  margin-bottom:8px;
+  cursor:pointer;
+}
+.chk input{
+  appearance:none;
+  -webkit-appearance:none;
+  flex:0 0 auto;
+  width:21px;height:21px;
+  border:2px solid var(--line);
+  border-radius:7px;
+  margin:2px 0 0;
+  position:relative;
+  transition:background .15s,border-color .15s;
+}
+.chk input:checked{background:var(--red);border-color:var(--red)}
+.chk input:checked::after{
+  content:"";
+  position:absolute;
+  left:6px;top:2px;
+  width:5px;height:10px;
+  border:solid #fff;
+  border-width:0 2.5px 2.5px 0;
+  transform:rotate(45deg);
+}
+.chk .t{flex:1;font-size:.9rem;font-weight:600;line-height:1.5}
+.chk .t em{
+  display:block;font-style:normal;font-size:.75rem;font-weight:400;
+  color:var(--ink-3);margin-top:3px;line-height:1.55;
+}
+.chk .star{flex:0 0 auto;font-size:.7rem;color:var(--gold);margin-top:3px;letter-spacing:1px}
+.chk.done .t{color:var(--done);text-decoration:line-through;text-decoration-color:var(--line)}
+.chk.done .t em{color:var(--done);text-decoration:none}
+.chk.done{opacity:.6}
+
+.prog{
+  display:flex;align-items:center;gap:10px;
+  font-size:.76rem;color:var(--ink-3);
+  margin:0 0 14px;
+}
+.bar{
+  flex:1;height:6px;background:var(--line);
+  border-radius:99px;overflow:hidden;
+}
+.bar i{
+  display:block;height:100%;width:0;
+  background:linear-gradient(90deg,var(--gold),var(--red));
+  border-radius:99px;
+  transition:width .3s;
+}
+
+/* ---------- 表格 ---------- */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 12px}
+table{
+  border-collapse:collapse;
+  width:100%;
+  font-size:.82rem;
+  min-width:100%;
+}
+th,td{
+  border:1px solid var(--line);
+  padding:8px 10px;
+  text-align:left;
+  vertical-align:top;
+  line-height:1.6;
+}
+th{background:rgba(201,162,39,.12);font-weight:700;color:var(--ink);white-space:nowrap}
+td{color:var(--ink-2)}
+
+/* ---------- 路线 ---------- */
+.route{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:15px;
+  font-size:.85rem;
+  line-height:2.1;
+  color:var(--ink-2);
+}
+.route b{color:var(--red);font-weight:700}
+.route .sep{color:var(--gold);padding:0 2px}
+
+/* ---------- 返回顶部 ---------- */
+.top{
+  position:fixed;
+  right:14px;
+  bottom:calc(18px + var(--safe-b));
+  width:44px;height:44px;
+  border-radius:50%;
+  background:var(--red);
+  color:#fff;
+  border:none;
+  font-size:1rem;
+  box-shadow:0 4px 14px rgba(0,0,0,.22);
+  display:none;
+  align-items:center;justify-content:center;
+  z-index:60;
+  font-family:inherit;
+}
+.top.show{display:flex}
+
+footer{
+  text-align:center;
+  font-size:.72rem;
+  color:var(--ink-3);
+  padding:26px 20px calc(30px + var(--safe-b));
+  line-height:1.8;
+}
+footer a{color:var(--ink-3)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>恭王府参观笔记</h1>
+  <p class="sub">一座恭王府，半部清朝史 · 带爸妈版</p>
+  <div class="tagline">北京保存最完整、还对外开放的清代王府。一栋房子、三拨主人、三代装修。</div>
+  <div class="fsbar">
+    <span>字号</span>
+    <button type="button" onclick="fs(-1)">A−</button>
+    <button type="button" onclick="fs(1)">A+</button>
+  </div>
+</header>
+
+<nav>
+  <button class="on" data-t="list">打卡清单</button>
+  <button data-t="fu">府邸</button>
+  <button data-t="yuan">花园</button>
+  <button data-t="info">实用</button>
+</nav>
+
+<main>
+
+<!-- ========== 清单 ========== -->
+<section class="on" id="list">
+
+  <h2>进门之前：三个人</h2>
+  <div class="tw">
+    <table>
+      <tr><th>时期</th><th>主人</th><th>人设</th></tr>
+      <tr><td>乾隆朝</td><td><b>和珅</b></td><td>盖房子的人。权臣、巨贪，清朝头号"生活美学家"</td></tr>
+      <tr><td>嘉庆朝</td><td><b>庆郡王永璘</b></td><td>乾隆最小的儿子。嘉庆抄了和珅，把宅子分他一半</td></tr>
+      <tr><td>咸丰朝起</td><td><b>恭亲王奕䜣</b></td><td>洋务派大佬，宅子改名"恭王府"就是因为他</td></tr>
+    </table>
+  </div>
+  <div class="warn">和珅二十大罪里，<strong>第十三条就是"房屋僭侈逾制"</strong>——房子盖得太超标了。这是他的罪证，也是咱们今天的看点。</div>
+
+  <h2>打卡清单</h2>
+  <div class="prog">
+    <span id="pgtxt">0 / 19</span>
+    <span class="bar"><i id="pgbar"></i></span>
+  </div>
+
+  <div class="chk" data-k="f1"><input type="checkbox"><span class="t">一宫门 / 二宫门<em>王府的门脸，数数门钉就知级别</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="f2"><input type="checkbox"><span class="t">银安殿<em>王府正殿，俗称"银銮殿"，现摆着全府沙盘</em></span><span class="star">★★★</span></div>
+  <div class="chk" data-k="f3"><input type="checkbox"><span class="t">嘉乐堂<em>和珅时期的堂号，挂着一块来历说不清的匾</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="f4"><input type="checkbox"><span class="t">葆光室<em>恭亲王时期的"秘密客厅"</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="f5"><input type="checkbox"><span class="t">锡晋斋（楠木殿）<em>金丝楠木装修，和珅的"罪证现场"</em></span><span class="star">★★★★★</span></div>
+  <div class="chk" data-k="f6"><input type="checkbox"><span class="t">后罩楼（藏宝楼）<em>156米长、99间半、44扇不重样的窗</em></span><span class="star">★★★★★</span></div>
+  <div class="chk" data-k="f7"><input type="checkbox"><span class="t">多福轩<em>俗称"藤萝院"，主人日常会客的地方</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="f8"><input type="checkbox"><span class="t">乐道堂<em>东路院落，恭亲王起居处</em></span><span class="star">★</span></div>
+
+  <div class="chk" data-k="y1"><input type="checkbox"><span class="t">西洋门<em>三绝之一，汉白玉西式拱门</em></span><span class="star">★★★★★</span></div>
+  <div class="chk" data-k="y2"><input type="checkbox"><span class="t">独乐峰<em>一块5米高的太湖石，看它像什么</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="y3"><input type="checkbox"><span class="t">蝠池<em>池子长得像蝙蝠，"蝠"谐音"福"</em></span><span class="star">★★★</span></div>
+  <div class="chk" data-k="y4"><input type="checkbox"><span class="t">安善堂 / 流杯亭<em>文人雅集，曲水流觞</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="y5"><input type="checkbox"><span class="t">竹子院 / 牡丹园<em>季节限定，秋天看竹子正好</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="y6"><input type="checkbox"><span class="t">蝠厅 / 怡神所<em>又是"蝠"——这院子蝙蝠成精了</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="y7"><input type="checkbox"><span class="t">平步青云路 &amp; 邀月台<em>全园制高点，走斜廊"抬头见喜"</em></span><span class="star">★★★★</span></div>
+  <div class="chk" data-k="y8"><input type="checkbox"><span class="t">福字碑（秘云洞）<em>一宝！康熙御笔"天下第一福"</em></span><span class="star">★★★★★</span></div>
+  <div class="chk" data-k="y9"><input type="checkbox"><span class="t">大戏楼<em>三绝之一，全封闭木戏楼，没一根铁钉</em></span><span class="star">★★★★★</span></div>
+  <div class="chk" data-k="y10"><input type="checkbox"><span class="t">方塘水榭 / 妙香亭<em>收尾园景，歇脚拍照</em></span><span class="star">★★</span></div>
+  <div class="chk" data-k="y11"><input type="checkbox"><span class="t">箭道<em>王府的"私人跑道"，王爷练射箭的</em></span><span class="star">★</span></div>
+
+  <h2>稀有珍品速查</h2>
+  <div class="card" open>
+    <div class="body">
+      <p><strong>1. 康熙御笔"福"字碑</strong> · 碑长129cm、宽54cm，"福"字径59×33cm，上方钤"康熙御笔之宝"印</p>
+      <p><strong>2. 金丝楠木室内装修</strong>（锡晋斋）· 仿紫禁城宁寿宫式样，耗资巨大</p>
+      <p><strong>3. 大戏楼的水缸共鸣系统</strong> · 戏台底下埋缸，天然环绕立体声</p>
+      <p><strong>4. 44扇什锦窗</strong>（后罩楼）· 一窗一图案，不重样</p>
+      <p><strong>5. 满园 9999 只蝙蝠</strong> · 明蝠暗蝠凑数，加上福字碑刚好"万福"</p>
+      <p><strong>6. 汉白玉西洋门</strong> · 仿圆明园大法海园门而建，园内唯一西式建筑</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 府邸 ========== -->
+<section id="fu">
+  <h2>府邸篇：和珅的"超标豪宅"</h2>
+  <p style="font-size:.83rem;color:var(--ink-3);margin:0 0 14px">前朝后寝，分东、中、西三路。点标题展开。</p>
+
+  <details class="card">
+    <summary><span class="num">1</span><span class="tt">一宫门 / 二宫门<em>先看门脸</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>王府的门是有<strong>等级规矩</strong>的，跟今天看车牌差不多。数数门钉、看看几开间，就知道这户人家在清朝的"排面"排到第几档。恭亲王是<strong>铁帽子王</strong>，级别顶格，所以这门的规格也是顶格的。</p>
+      <div class="tip">门口是拍照第一机位，早上人少的时候先来一张。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">2</span><span class="tt">银安殿<span class="badge">正殿</span><em>俗称"银銮殿"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>整座王府<strong>最核心的建筑</strong>，地位相当于紫禁城的太和殿。但它平时是<strong>关着的</strong>，只有重大事件、重要节日才开门，纯礼仪用途。用今天的话说，就是"一年用不了几次的会客厅，但一定要盖得最气派"。</p>
+      <p><strong>剧情反转：</strong>最早的银安殿连同东西配殿，在<strong>民国十年（1921年）元宵节夜里</strong>，因为烧香失火，整个院落付之一炬。所以你现在看到的银安殿，是<strong>后来复建的</strong>——这也解释了为什么它看上去偏"新"。</p>
+      <p><strong>现在里面有什么：</strong>殿内设<strong>恭王府全景沙盘</strong>和清代王府文化展。</p>
+      <div class="tip">建议第一站就进来，先看沙盘建立空间感，后面逛起来不容易懵。对爸妈来说这也是最容易理解的一站——沙盘直观，一眼看懂整个院子长什么样。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">3</span><span class="tt">嘉乐堂<em>一块"没有署名"的匾</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>堂上挂的"嘉乐堂"匾额，<strong>疑为乾隆赐给和珅的</strong>。但为什么只是"疑为"？因为这块匾<strong>没有署款、没有钤记</strong>——就像收到一份礼物，包装很好看，但贺卡上没写名字，谁也说不清是谁送的。</p>
+      <p><strong>旁证：</strong>和珅自己写过一本《嘉乐堂诗集》，说明"嘉乐堂"确实是他的<strong>室名</strong>，所以这名字起码跟他脱不了干系。</p>
+      <p><strong>后来的用途：</strong>恭亲王时期，嘉乐堂主要用作<strong>王府的祭祀场所</strong>，内供祖先和诸神牌位。也有资料说这里曾是恭亲王举行重要庆典、接见外国使臣的地方。</p>
+      <div class="tip">院子里还能看到<strong>古建模型展览</strong>，爸妈对"这房子怎么盖起来的"感兴趣的话可以多停一会儿。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">4</span><span class="tt">葆光室<em>恭亲王的"秘密客厅"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>和珅和庆王时期这里是普通客厅；到恭亲王时期升级成了<strong>秘密客厅</strong>——专门接待王爷至亲，谈的都是不方便让外人听的话。</p>
+      <p><strong>抬头看：</strong>室内<strong>天花板和梁上的彩画</strong>很有讲究，多以花草为主图案，用祥云衬托，整体透着一股"祥和、平静"。其中<strong>莲花、菊花、桃花</strong>分别带吉祥长寿、连生贵子的寓意。</p>
+      <div class="tip">提醒爸妈<strong>记得抬头</strong>——很多游客低头看家具，错过了头顶最精彩的部分。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">5</span><span class="tt">锡晋斋（楠木殿）<span class="badge">必看</span><em>全场最"贵"的房间</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>名字怎么来的：</strong>这屋子名字换过好几轮——和珅时期叫"嘉乐堂"，庆王和恭亲王时期叫"庆宜堂"。直到<strong>小恭王溥伟</strong>时，因斋内收藏了<strong>晋代大文人陆机手书的《平复帖》</strong>这件国宝，才改名"锡晋斋"。</p>
+      <p style="font-size:.83rem;color:var(--ink-3)">📎 《平复帖》是中国现存最早的传世法书墨迹之一，如今藏在<strong>故宫博物院</strong>，不在这儿了。但"锡晋斋"这名字，是它留下的印记。</p>
+      <p><strong>为什么叫"楠木殿"：</strong>殿内<strong>雕刻全部用楠木</strong>，尤其是<strong>金丝楠木</strong>的室内装潢，用料极其考究、耗资巨大，<strong>仿的是紫禁城宁寿宫的式样</strong>。</p>
+      <p class="hot">🔥 这里曾是<strong>和珅的住所</strong>，也是他二十大罪中<strong>第十三款"僭侈逾制"的罪证</strong>——一个臣子，家里装修照着皇宫来，这在清朝是要命的。<strong>主体部分至今仍存留</strong>，所以你看到的不是复建，是原装。</p>
+      <div class="tip">带爸妈看这里可以这么说：<strong>"这不是豪宅，这是物证。"</strong></div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">6</span><span class="tt">后罩楼（藏宝楼）<span class="badge">必看</span><em>和珅的"Excel 表格"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>位于府邸和花园的衔接处，是<strong>国内王府类建筑中最长的楼</strong>，东西长达 <strong>156 米</strong>（有资料说180多米），楼内共 <strong>"99间半"房子</strong>。据说和珅修的时候<strong>参考了紫禁城"9999间半"的尾数</strong>——连"半间"都要学，可见这人心气有多高。</p>
+      <p class="hot">🔥 <strong>最精彩的部分——44扇什锦窗：</strong>后墙上有 <strong>44 扇窗</strong>，<strong>每一扇图案都不一样</strong>。民间盛传：和珅就是靠<strong>看窗户的花样</strong>来判断这间屋里藏的东西——<strong>实物版Excel表格，窗户是索引，房间是单元格</strong>。</p>
+      <p><strong>彩蛋：</strong>第7扇窗特别有意思——<strong>倒挂的蝙蝠 ＋ 一对鲤鱼</strong>，组成经典吉祥图案"<strong>福庆有余</strong>"（蝠=福，鱼=余）。</p>
+      <div class="tip">这段讲给爸妈听效果最好，因为<strong>"看窗户猜宝贝"</strong>这个梗特别直观，站那儿就能一个个找。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">7</span><span class="tt">多福轩<em>俗称"藤萝院"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>王府的<strong>穿堂客厅</strong>，主人日常接待来客、亲友，或接见来回禀公事的下属，同时兼作<strong>存放皇帝赏赐礼物</strong>的地方。恭亲王时期定名"多福轩"。</p>
+      <div class="tip">一般这里靠近游览路线的<strong>终点</strong>，逛到这儿基本就出园了，适合当"收尾打卡"。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">8</span><span class="tt">乐道堂<em>东路院落</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>东路主要院落，恭亲王时期的生活起居场所。逛完西路和中路，如果还有体力可以补上。</p>
+    </div>
+  </details>
+</section>
+
+<!-- ========== 花园 ========== -->
+<section id="yuan">
+  <h2>花园篇："三绝一宝"</h2>
+  <div class="tw">
+    <table>
+      <tr><th>称号</th><th>对应景点</th></tr>
+      <tr><td>一绝</td><td><b>西洋门</b></td></tr>
+      <tr><td>二绝</td><td><b>大戏楼</b></td></tr>
+      <tr><td>三绝</td><td><b>后罩楼</b></td></tr>
+      <tr><td>一宝</td><td><b>福字碑</b></td></tr>
+    </table>
+  </div>
+  <div class="warn">也有资料把后罩楼算"一宝"、把福字碑列入"三绝"。<strong>主流说法以西洋门、大戏楼、后罩楼为三绝</strong>，本页采用主流版本。</div>
+
+  <details class="card">
+    <summary><span class="num">9</span><span class="tt">西洋门<span class="badge g">一绝</span><em>园里唯一的"洋货"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>位于花园中路最南端，是<strong>花园的正门</strong>。门额题"<strong>静含太古</strong>"，内侧刻"<strong>秀挹恒春</strong>"。整座门用<strong>汉白玉石雕砌</strong>，形制<strong>仿圆明园中大法海园门</strong>而建，是典型的<strong>西洋拱式风格</strong>。</p>
+      <p>这是<strong>园内唯一的西式建筑</strong>，为<strong>奕䜣（恭亲王）所建</strong>，寓意是主人希望<strong>通过学习西方文化和技术来挽救清朝统治</strong>——这跟他洋务派的身份完全对得上。</p>
+      <div class="tip">一句话讲给爸妈：<strong>"这门是清朝的'师夷长技'，盖在家门口表决心用的。"</strong></div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">10</span><span class="tt">独乐峰<em>一块会让你"多想"的石头</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>一块高约 <strong>5 米</strong>的太湖石，就立在西洋门后面。</p>
+      <p><strong>玩法：</strong>站在<strong>左前方</strong>看，形状<strong>像一位妇女抱着婴儿</strong>。石头前面就是蝠池。</p>
+      <div class="tip">这是很好的互动环节——<strong>让爸妈自己找角度、自己说像什么</strong>，比导游直接给答案有意思得多。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">11</span><span class="tt">蝠池<em>一个"谐音梗"池子</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>池子的形状<strong>像一只展开双翼的蝙蝠</strong>。"蝠"谐音"福"，这是明晃晃的讨吉利。</p>
+      <p><strong>彩蛋：</strong>池边种榆树，<strong>榆钱树叶落进池子里</strong>，寓意"<strong>福财满地</strong>"——榆钱圆圆的像铜钱，落满一池子，画面感极强。</p>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">12</span><span class="tt">安善堂 / 流杯亭<em>文人雅集的标配</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>流杯亭对应的是古代文人"<strong>曲水流觞</strong>"的玩法——把酒杯放在蜿蜒的水渠里漂，漂到谁面前谁喝。这是<strong>清代文人雅集的标准配置</strong>，也是王府"我很风雅"的证明。</p>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">13</span><span class="tt">竹子院 / 牡丹园<em>季节限定</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>按季节出片的两个院子。现在（9月底）<strong>竹子院状态正好</strong>；牡丹园春天最盛，这会儿看的是意境。</p>
+      <div class="tip">爸妈如果走累了，这种院落有阴凉，适合歇脚。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">14</span><span class="tt">蝠厅 / 怡神所<em>蝙蝠真的成精了</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>又是"蝠"。恭王府花园里<strong>到处都是蝙蝠装饰</strong>——蝠池、蝙蝠图案的格窗、游廊、围墙……据说全园<strong>明蝠暗蝠加起来共 9999 只</strong>。</p>
+      <p class="hot">🔥 <strong>重点来了：</strong>9999 只蝙蝠，<strong>再加上秘云洞里那个"福"字碑，正好凑成"万福"</strong>。</p>
+      <p><strong>潜台词：</strong>"万福"是<strong>跟皇帝平起平坐的意思</strong>——这就是和珅的胆子。所以这院子不只是好看，<strong>每一只蝙蝠都在悄悄吹牛</strong>。</p>
+      <div class="tip">这句一定要讲给爸妈听，是全园最有"爆料感"的一段。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">15</span><span class="tt">平步青云路 &amp; 邀月台<em>舒服地"往上爬"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong><strong>邀月台是全园的至高点</strong>，它两边的<strong>斜廊就叫"平步青云路"</strong>。走上去寓意"<strong>平步青云</strong>"；在这儿还能"<strong>抬头见喜</strong>"。</p>
+      <div class="tip"><strong>对爸妈最友好的一段</strong>：斜坡廊道，不陡，边走边"蹭个好彩头"。<br>⚠️ 台阶和斜坡对老人还是要注意，<strong>扶着走，别抢</strong>。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">16</span><span class="tt">福字碑（秘云洞）<span class="badge g">一宝</span><em>"天下第一福"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>这是恭王府的镇宅之宝，也是全园排队最久的地方。</strong></p>
+      <p><strong>长什么样：</strong></p>
+      <p>· 位于花园<strong>滴翠岩下的秘云洞</strong>内<br>
+         · 由<strong>康熙皇帝御笔</strong>刻成<br>
+         · 碑身 <strong>长129厘米、宽54厘米</strong><br>
+         · 碑面正中是"福"刻字，<strong>字径 59×33 厘米</strong><br>
+         · "福"字<strong>正上方钤刻"康熙御笔之宝"印玺</strong></p>
+      <p><strong>为什么这么珍贵：</strong>康熙书法造诣颇深，尤其善书大字，但<strong>极少题字</strong>——物以稀为贵，何况是大幅榜书。清宫过年书"福"的规矩<strong>从康熙开始</strong>，雍正效仿后才成定例，乾隆也遵此成例；而皇帝书福开笔用的，正是<strong>康熙留下的那支"赐福苍生"大笔</strong>。</p>
+      <p><strong>民间传说：</strong>说康熙是为<strong>病重的祖母孝庄文皇后</strong>祈福而写此字，取"请福续寿"之意。（此说是否属实<strong>尚不能确定</strong>，当故事听就好。）</p>
+      <p class="hot">🔥 <strong>为什么叫"天下第一福"——字形里藏着五个字：</strong></p>
+      <p>· 左边，似"<strong>子</strong>"又似"<strong>才</strong>"<br>
+         · 右边，似"<strong>寿</strong>"；"寿"的上部似"<strong>多</strong>"，下部似"<strong>田</strong>"<br>
+         · 通过特殊的笔架结构，<strong>"子、田、才、寿、福"五字合一</strong><br>
+         · 寓意：<strong>多子、多才、多田、多寿、多福</strong></p>
+      <p>另外它还是个"<strong>长寿（瘦）福</strong>"——<strong>福中有寿、寿中有福</strong>。所以被称为"<strong>五福之本、万福之源</strong>"，也就是"<strong>天下第一福</strong>"。</p>
+      <div class="tip"><strong>摸福提示：</strong>如今这里是恭王府的文化符号，游客都来"摸福"祈福。<strong>带爸妈来这儿排一次，值。</strong><br>⚠️ 洞里人多，<strong>看好老人，别挤</strong>。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">17</span><span class="tt">大戏楼<span class="badge g">二绝</span><em>清朝的"全封闭音乐厅"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p><strong>看点：</strong>位于花园东路，建于<strong>同治年间（1862—1874）</strong>，是恭亲王及亲友看戏的地方，<strong>我国现存独一无二的全封闭式大戏楼</strong>（清廷档案里管它叫"<strong>大戏房</strong>"）。</p>
+      <p><strong>硬指标：</strong></p>
+      <p>· 建筑面积 <strong>685 平方米</strong><br>
+         · 采用<strong>三卷勾连搭全封闭式结构</strong><br>
+         · 据说整栋<strong>砖木结构，没用一根铁钉</strong></p>
+      <p class="hot">🔥 <strong>最绝的是音响：</strong>戏台<strong>底下埋着若干口水缸（一说9口）</strong>，巧妙构造<strong>扩大了共鸣混响空间</strong>，使得观众<strong>身处戏楼任何位置都能清晰听到演员演唱</strong>——<strong>连最边远的角落都能听清唱词</strong>。</p>
+      <p>用今天的话说：<strong>这是清朝版的全景声环绕音响，还是无源纯天然的。</strong></p>
+      <div class="tip"><strong>强烈建议</strong>：走到这儿让爸妈坐下来歇会儿，讲讲"地底下埋着缸"这个梗，老人家会觉得特别有意思。</div>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">18</span><span class="tt">方塘水榭 / 妙香亭<em>收尾园景</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>花园北侧的收尾景致，水榭、亭子，适合最后拍几张合影再出园。</p>
+    </div>
+  </details>
+
+  <details class="card">
+    <summary><span class="num">19</span><span class="tt">箭道<em>王爷的"私人跑道"</em></span><span class="arrow">›</span></summary>
+    <div class="body">
+      <p>王府里供主人<strong>练习射箭</strong>的通道。清朝以骑射立国，王爷家里有这么一条"跑道"，是身份也是必修课。</p>
+    </div>
+  </details>
+</section>
+
+<!-- ========== 实用 ========== -->
+<section id="info">
+
+  <h2>推荐路线</h2>
+  <div class="route">
+    一宫门 <span class="sep">→</span> 银安殿 <span class="sep">→</span> 嘉乐堂 <span class="sep">→</span> 葆光室 <span class="sep">→</span> <b>锡晋斋</b> <span class="sep">→</span> <b>后罩楼</b> <span class="sep">→</span> <b>西洋门</b> <span class="sep">→</span> 独乐峰 <span class="sep">→</span> 蝠池 <span class="sep">→</span> 安善堂 <span class="sep">→</span> 流杯亭 <span class="sep">→</span> 竹子院 <span class="sep">→</span> 牡丹园 <span class="sep">→</span> 怡神所 <span class="sep">→</span> 蝠厅 <span class="sep">→</span> <b>平步青云路</b> <span class="sep">→</span> 邀月台 <span class="sep">→</span> 滴翠岩 <span class="sep">→</span> <b>福字碑</b> <span class="sep">→</span> 方塘水榭 <span class="sep">→</span> 妙香亭 <span class="sep">→</span> 龙王庙 <span class="sep">→</span> 箭道 <span class="sep">→</span> 乐道堂 <span class="sep">→</span> 多福轩
+  </div>
+  <div class="tip"><strong>精华版（约 2.5 小时）</strong>：银安殿 → 锡晋斋 → 后罩楼 → 西洋门 → 蝠池 → 邀月台 → <strong>福字碑</strong> → <strong>大戏楼</strong><br>
+  <strong>深度版（3–4 小时）</strong>：按上面完整路线走</div>
+
+  <h2>门票与预约</h2>
+  <div class="warn">⚠️ <strong>最重要的一条：现场基本不卖票，必须实名预约。</strong><br>
+  渠道：<strong>「恭王府博物馆」微信公众号 / 小程序</strong><br>
+  入园：<strong>刷身份证直接进</strong>，无需换票</div>
+  <div class="tw">
+    <table>
+      <tr><th>项目</th><th>信息</th></tr>
+      <tr><td>成人票</td><td><b>40 元</b></td></tr>
+      <tr><td>学生 / <b>60岁以上老人</b></td><td>半价 <b>20 元</b></td></tr>
+      <tr><td>免票</td><td>1.2米以下或6周岁以下儿童、残疾人（部分资料另提离休干部免费）</td></tr>
+      <tr><td>联票</td><td>有来源提到 <b>70 元联票</b>可全园畅玩（基础票据说不含花园大戏楼）</td></tr>
+    </table>
+  </div>
+  <div class="tip">放票时间各来源不一（一说<strong>提前7天20:00放票</strong>，一说<strong>可提前10天</strong>）——建议<strong>提前1–3天抢，旺季更早</strong>。<br>
+  <strong>给爸妈省钱提示</strong>：60岁以上半价 20 元，<strong>记得带身份证</strong>，预约时选对票种。<br>
+  政策会变，出发前以「恭王府博物馆」公众号或官网 pgm.org.cn 当日公告为准。</div>
+
+  <h2>开放时间</h2>
+  <div class="tw">
+    <table>
+      <tr><th>季节</th><th>时间</th></tr>
+      <tr><td>旺季（4/1–10/31）</td><td><b>8:30–17:00</b>，<b>16:10 停止检票入园</b></td></tr>
+      <tr><td>淡季（11月–3月）</td><td>9:00–16:30（另有 9:00–16:00 的说法）</td></tr>
+    </table>
+  </div>
+  <div class="warn">⚠️ <strong>每周一闭馆</strong>（法定节假日除外）。<br>⚠️ 注意 <strong>16:10 就停止入园</strong>了，下午去一定要<strong>赶早</strong>，别卡点。</div>
+
+  <h2>怎么去（走西北门人少）</h2>
+  <div class="tw">
+    <table>
+      <tr><th>方式</th><th>路线</th></tr>
+      <tr><td><b>地铁6号线</b><br>⭐推荐</td><td><b>北海北站 B口</b>出，沿三座桥胡同或龙头井街步行 <b>5–8 分钟</b>到<b>西北门</b>——旅行团少，排队短</td></tr>
+      <tr><td>地铁8号线</td><td><b>什刹海站 A2口</b>出，步行 <b>12–15 分钟</b>到正门</td></tr>
+      <tr><td>公交</td><td>3、4、13、42、107、111、118、612路或观光3线，<b>北海北门站</b>下车，步行8–10分钟</td></tr>
+      <tr><td>自驾</td><td><b>不推荐</b>——周边车位极少、胡同窄且堵。可停柳荫街/北海公园停车场（约10元/小时）再步行</td></tr>
+      <tr><td>打车</td><td>定位"<b>恭王府西北门</b>"，下车即进园，避开正门人流</td></tr>
+    </table>
+  </div>
+  <div class="tip"><strong>带爸妈的强烈建议：地铁6号线 + 北海北站 + 西北门。</strong>步行距离短、坡度平缓、人少，对老人最友好。</div>
+
+  <h2>带爸妈出行清单</h2>
+  <div class="card" open>
+    <div class="body">
+      <p>☐ <strong>身份证</strong>（进门刷证 + 老人半价核验，一人一证）</p>
+      <p>☐ <strong>提前在公众号预约好</strong>，截图保存预约码</p>
+      <p>☐ 舒适的鞋 —— 全园走下来 <strong>2.5–4 小时</strong>，以走路为主</p>
+      <p>☐ 水和小零食 —— 爸妈容易累，中途补一下</p>
+      <p>☐ 遮阳帽 / 伞 —— 花园部分露天为主</p>
+      <p>☐ 手机充满电 —— 拍照 + 出示预约码</p>
+    </div>
+  </div>
+
+  <h2>走的时候可以讲的三句话</h2>
+  <div class="card" open>
+    <div class="body">
+      <p><strong>1. 进锡晋斋时：</strong>"这不是豪宅，这是<strong>和珅的罪证</strong>——装修照抄皇宫，第十三条大罪。"</p>
+      <p><strong>2. 站在后罩楼前：</strong>"和珅的账本不用纸，<strong>用44扇窗户</strong>。看窗花就知道哪间屋放什么。"</p>
+      <p><strong>3. 摸完福字碑：</strong>"这一个'福'字里藏着五个字——<strong>多子、多才、多田、多寿、多福</strong>。咱们全家都摸一遍。"</p>
+    </div>
+  </div>
+
+  <div class="warn">⚠️ <strong>免责说明</strong>：门票价格、开放时间、预约规则<strong>以「恭王府博物馆」官方公众号/官网当日公告为准</strong>；部分历史细节在不同资料中说法不一（如后罩楼长度、大戏楼水缸数量、福字碑相关数据），本页已尽量标注，<strong>当故事听、别当论文引</strong>。</div>
+</section>
+
+<footer>
+  祝你们下午玩得开心！🍂<br>
+  资料整理于 2026-09-30 · 来源：恭王府博物馆官网、光明日报、北京市文旅局、携程攻略等
+</footer>
+</main>
+
+<button class="top" id="top" type="button" onclick="scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<script>
+(function(){
+  var KEY='gwf-done', FSKEY='gwf-fs';
+
+  /* ---- 字号 ---- */
+  var base=parseFloat(localStorage.getItem(FSKEY))||16;
+  function apply(){document.documentElement.style.setProperty('--fs',base+'px');}
+  apply();
+  window.fs=function(d){
+    base=Math.min(21,Math.max(13,base+d));
+    localStorage.setItem(FSKEY,base);
+    apply();
+  };
+
+  /* ---- 标签切换 ---- */
+  var btns=document.querySelectorAll('nav button');
+  var secs=document.querySelectorAll('main section');
+  btns.forEach(function(b){
+    b.addEventListener('click',function(){
+      btns.forEach(function(x){x.classList.remove('on');});
+      secs.forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      document.getElementById(b.dataset.t).classList.add('on');
+      window.scrollTo({top:0});
+    });
+  });
+
+  /* ---- 打卡 ---- */
+  var chks=document.querySelectorAll('.chk');
+  var done={};
+  try{done=JSON.parse(localStorage.getItem(KEY))||{};}catch(e){done={};}
+
+  function save(){
+    try{localStorage.setItem(KEY,JSON.stringify(done));}catch(e){}
+  }
+  function prog(){
+    var n=0;
+    chks.forEach(function(c){if(done[c.dataset.k])n++;});
+    document.getElementById('pgtxt').textContent=n+' / '+chks.length;
+    document.getElementById('pgbar').style.width=(n/chks.length*100)+'%';
+  }
+  chks.forEach(function(c){
+    var box=c.querySelector('input');
+    if(done[c.dataset.k]){box.checked=true;c.classList.add('done');}
+    c.addEventListener('click',function(e){
+      e.preventDefault();
+      var on=!done[c.dataset.k];
+      done[c.dataset.k]=on;
+      box.checked=on;
+      c.classList.toggle('done',on);
+      save();prog();
+    });
+  });
+  prog();
+
+  /* ---- 返回顶部 ---- */
+  var top=document.getElementById('top');
+  window.addEventListener('scroll',function(){
+    top.classList.toggle('show',window.scrollY>420);
+  },{passive:true});
+})();
+</script>
+</body>
+</html>
