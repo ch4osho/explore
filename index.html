@@ -2,102 +2,65 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f1e8" />
     <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      name="description"
+      content="Explore 探索基地：旅行、学习与游戏等独立小项目的静态门户。"
     />
-    <meta name="theme-color" content="#7a1f1f" />
-    <title>故宫导览 · 中轴线</title>
+    <title>Explore · 探索基地</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="./shared/theme.css" />
+    <link rel="stylesheet" href="./portal/portal.css" />
   </head>
   <body>
-    <header class="topbar">
-      <h1>故宫导览</h1>
-      <div class="topbar-btns">
-        <button id="addBtn" class="ghost-btn" type="button">添加锚点</button>
-        <button id="calibBtn" class="ghost-btn" type="button">校准</button>
-        <button id="locateBtn" class="locate-btn" type="button">
-          <span class="dot"></span> 定位讲解
-        </button>
-      </div>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Explore 首页">
+        <span class="brand-mark" aria-hidden="true">探</span>
+        <span>Explore</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#projects">项目</a>
+      </nav>
     </header>
 
-    <!-- 地图区：真实平面图为底图，interactive 层放交互点 -->
-    <main id="mapWrap" class="map-wrap">
-      <div id="mapStage" class="map-stage">
-        <img id="mapImg" class="map-img" src="/gugong-map.png" alt="故宫平面图" />
-        <div id="markers" class="markers"></div>
-      </div>
-      <div class="zoom-ctrl">
-        <button id="zoomIn" type="button" aria-label="放大">+</button>
-        <button id="zoomOut" type="button" aria-label="缩小">−</button>
-        <button id="zoomReset" type="button" aria-label="复位" style="font-size:15px">复位</button>
-      </div>
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <p class="eyebrow">EXPLORE · 探索基地</p>
+        <h1 id="hero-title">
+          把想法做成<br /><em>可以直接打开</em>的小东西。
+        </h1>
+        <p class="lead">
+          这里收纳旅行、学习、游戏等各自独立的小项目。每个项目都是一个静态页面，
+          点开就能用，也方便各自继续生长。
+        </p>
+        <div class="hero-meta" aria-label="站点特点">
+          <span>纯静态</span>
+          <span>GitHub Pages</span>
+          <span>持续增加</span>
+        </div>
+      </section>
+
+      <section class="projects" id="projects" aria-labelledby="projects-title">
+        <div class="section-head">
+          <h2 id="projects-title">项目</h2>
+          <span class="count" id="project-count"></span>
+        </div>
+        <div class="project-grid" id="project-grid"></div>
+        <noscript>
+          <p class="empty">
+            这个门户需要 JavaScript 来渲染项目列表。你也可以直接访问
+            <a href="./projects/travel/">北京旅行</a>。
+          </p>
+        </noscript>
+      </section>
     </main>
 
-    <!-- 校准模式工具条 -->
-    <div id="calibBar" class="calib-bar" hidden>
-      <span>校准模式：拖动圆点到准确位置</span>
-      <button id="exportBtn" type="button">导出坐标</button>
-      <button id="calibExit" type="button">退出</button>
-    </div>
+    <footer class="site-footer">
+      <span>Explore · 一个可以不断加页面的小基地</span>
+      <span>Vite + GitHub Pages</span>
+    </footer>
 
-    <!-- 添加锚点模式工具条 -->
-    <div id="addBar" class="calib-bar add-bar" hidden>
-      <span>添加模式：点击地图上的位置放置新锚点</span>
-      <button id="addExit" type="button">退出</button>
-    </div>
-
-    <!-- 添加锚点弹窗 -->
-    <div id="addModal" class="modal-mask" hidden>
-      <div class="modal">
-        <h3>添加新锚点</h3>
-        <label class="modal-field">
-          <span>地标名称</span>
-          <input id="addName" type="text" placeholder="例如：太和门" autocomplete="off" />
-        </label>
-        <label class="modal-field">
-          <span>id（可留空，自动生成）</span>
-          <input id="addId" type="text" placeholder="例如：taihemen" autocomplete="off" />
-        </label>
-        <p class="modal-coord">坐标：<span id="addCoord">-</span></p>
-        <div class="modal-actions">
-          <button id="addCancel" type="button" class="modal-btn ghost">取消</button>
-          <button id="addSave" type="button" class="modal-btn primary">保存</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 定位就近提示条 -->
-    <div id="nearbyTip" class="nearby-tip" hidden>
-      <span id="nearbyText">您似乎到了附近的景点</span>
-      <button id="nearbyPlay" type="button">播放讲解</button>
-      <button id="nearbyClose" type="button" aria-label="关闭">×</button>
-    </div>
-
-    <!-- 底部讲解卡 -->
-    <div id="sheetMask" class="sheet-mask" hidden></div>
-    <section id="sheet" class="sheet" hidden>
-      <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2 id="sheetTitle"></h2>
-        <button id="sheetClose" type="button" aria-label="关闭">×</button>
-      </div>
-      <div id="sheetAnalogy" class="sheet-analogy" hidden>
-        <div class="analogy-tag">🏛 一句话看懂</div>
-        <div id="analogyText" class="analogy-text"></div>
-      </div>
-      <p id="sheetIntro" class="sheet-intro"></p>
-      <p id="sheetStory" class="sheet-story"></p>
-      <div id="sheetFacts" class="sheet-facts" hidden>
-        <h3 class="facts-title">🏛 趣闻轶事</h3>
-        <ul id="factsList" class="facts-list"></ul>
-      </div>
-      <div class="sheet-actions">
-        <button id="playBtn" class="play-btn" type="button">🔊 播放讲解</button>
-        <button id="stopBtn" class="stop-btn" type="button" hidden>⏹ 停止</button>
-      </div>
-    </section>
-
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./portal/portal.js"></script>
   </body>
 </html>

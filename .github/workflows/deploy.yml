@@ -29,7 +29,11 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run build
+      - name: Build
+        run: npm run build
+        env:
+          # 项目站点 base 随仓库名变化；设置仓库 Variable BASE_PATH=/ 可支持自定义域名
+          BASE_PATH: ${{ vars.BASE_PATH || format('/{0}/', github.event.repository.name) }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
