@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f1e8" />
+    <meta
+      name="description"
+      content="Explore 知识文档库：前端、计算机网络、计算机组成等学习笔记，随时翻阅回顾。"
+    />
+    <title>Docs · 知识文档库 · Explore</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="../../shared/theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="back-link" href="../../">← Explore</a>
+      <span class="site-kicker">DOCS · 知识文档库</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="docs-title">
+        <p class="eyebrow">KNOWLEDGE LIBRARY</p>
+        <h1 id="docs-title">
+          把学过的知识，<br /><em>放回桌面。</em>
+        </h1>
+        <p class="lead">
+          前端、计算机网络、计算机组成……这里收着值得反复翻看的笔记。
+          按主题浏览，点开任意一篇慢慢读。
+        </p>
+        <div class="hero-meta" aria-label="文档库概况">
+          <span id="doc-count">知识文档</span>
+          <span>前端 / 网络 / 组成</span>
+          <span>持续更新</span>
+        </div>
+      </section>
+
+      <section class="library" aria-labelledby="library-title">
+        <div class="section-head">
+          <h2 id="library-title">文档列表</h2>
+          <span class="count" id="visible-count" aria-live="polite"></span>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="按分类筛选"></div>
+        <div class="doc-grid" id="doc-grid"></div>
+        <noscript>
+          <p class="empty">
+            文档列表需要 JavaScript 渲染。你也可以直接打开
+            <a href="./http-evolution.html">HTTP 协议演进史</a> 或
+            <a href="./js-prototype-gc-review.html">一个 null 引发的追问</a>。
+          </p>
+        </noscript>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Docs · 一些值得再看一遍的东西</span>
+      <span>Explore · 纯静态文档库</span>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

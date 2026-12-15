@@ -22,4 +22,12 @@ export const projects = [
       { title: '恭王府笔记', path: 'projects/travel/gongwangfu.html' },
     ],
   },
+  {
+    id: 'docs',
+    title: '知识文档',
+    summary: '前端、计算机网络、计算机组成等学习笔记的长期归档，随时翻阅回顾。',
+    tags: ['前端', '计算机网络', '计算机组成'],
+    status: 'online',
+    entry: 'projects/docs/',
+  },
 ]

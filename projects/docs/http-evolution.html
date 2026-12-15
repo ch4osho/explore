@@ -1,0 +1,2318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="HTTP 协议演进史：从 1991 年的 HTTP/0.9 到 2022 年的 HTTP/3，按历史顺序讲清每个版本的时代背景、解决的缺陷、核心机制，并补充 TCP/UDP/TLS 网络地基与大量生活化比喻。">
+<meta name="color-scheme" content="light">
+<title>HTTP 协议演进史 · 从 0.9 到 3.0 的三十年</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{
+    --bg:#f4f6fa;
+    --surface:#ffffff;
+    --surface-2:#f8fafc;
+    --ink:#0c1424;
+    --ink-2:#334155;
+    --muted:#64748b;
+    --dim:#94a3b8;
+    --line:#e2e8f0;
+    --line-2:#cbd5e1;
+    --blue:#2563eb;
+    --blue-2:#60a5fa;
+    --cyan:#0891b2;
+    --violet:#7c3aed;
+    --green:#059669;
+    --amber:#d97706;
+    --red:#dc2626;
+    --slate:#64748b;
+    --radius:16px;
+    --shadow:0 1px 2px rgba(15,23,42,.05), 0 12px 32px -18px rgba(15,23,42,.25);
+    --mono:ui-monospace,"SFMono-Regular","JetBrains Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+    --sans:"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+  }
+  html{scroll-behavior:smooth;scroll-padding-top:86px;-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.78;
+    color:var(--ink);
+    background:
+      radial-gradient(900px 420px at 100% -120px, rgba(37,99,235,.07), transparent 60%),
+      radial-gradient(700px 400px at -10% 10%, rgba(124,58,237,.05), transparent 55%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  ::selection{background:rgba(37,99,235,.18)}
+  h1,h2,h3,h4{letter-spacing:-.01em}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{
+    font-family:var(--mono);
+    font-size:.87em;
+    background:#eef2f8;
+    border:1px solid #e2e8f0;
+    color:#0f3f8a;
+    padding:1px 6px;
+    border-radius:6px;
+    white-space:nowrap;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+
+  /* ---------- 顶部进度条 ---------- */
+  #progress{
+    position:fixed;top:0;left:0;height:3px;width:100%;z-index:200;
+    background:linear-gradient(90deg,#2563eb,#7c3aed 50%,#059669);
+    transform:scaleX(0);transform-origin:0 50%;
+    transition:transform .1s linear;
+  }
+
+  /* ---------- 首屏 ---------- */
+  .hero{
+    position:relative;overflow:hidden;
+    background:#0a1020;
+    color:#e8eefb;
+    padding:76px 20px 88px;
+    isolation:isolate;
+  }
+  .hero::before{
+    content:"";position:absolute;inset:0;z-index:-2;
+    background-image:
+      linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 30%, #000 35%, transparent 78%);
+    -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 30%, #000 35%, transparent 78%);
+  }
+  .hero::after{
+    content:"";position:absolute;inset:0;z-index:-1;
+    background:
+      radial-gradient(520px 300px at 78% 12%, rgba(124,58,237,.32), transparent 65%),
+      radial-gradient(560px 320px at 12% 82%, rgba(8,145,178,.28), transparent 65%),
+      radial-gradient(420px 260px at 50% 0%, rgba(37,99,235,.25), transparent 70%);
+  }
+  .hero-inner{max-width:1080px;margin:0 auto;position:relative}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:9px;
+    font-size:.76rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+    color:#9db2d0;
+    border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.05);
+    padding:7px 14px;border-radius:999px;
+    backdrop-filter:blur(6px);
+  }
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.15)}
+  .hero h1{
+    margin:22px 0 16px;
+    font-size:clamp(2.25rem,5.6vw,4.1rem);
+    line-height:1.08;
+    font-weight:800;
+    letter-spacing:-.035em;
+    color:#f8fbff;
+  }
+  .grad{
+    background:linear-gradient(100deg,#7dd3fc 0%,#a78bfa 46%,#6ee7b7 100%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+  }
+  .hero .sub{
+    max-width:730px;
+    font-size:clamp(1rem,1.6vw,1.14rem);
+    line-height:1.85;
+    color:#a7b8d0;
+    margin:0;
+  }
+  .hero .sub strong{color:#e8eefb;font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:9px;margin-top:30px}
+  .chip{
+    display:inline-flex;align-items:center;gap:7px;
+    font-family:var(--mono);font-size:.78rem;
+    color:#cfdcef;
+    border:1px solid rgba(255,255,255,.15);
+    background:rgba(255,255,255,.055);
+    padding:6px 13px;border-radius:999px;
+  }
+  .chip b{color:#fff;font-weight:700}
+  .hero-foot{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;
+    margin-top:40px;padding-top:22px;
+    border-top:1px solid rgba(255,255,255,.1);
+    font-size:.85rem;color:#8ea3bf;
+  }
+  .hero-foot .sep{width:1px;height:14px;background:rgba(255,255,255,.16)}
+  .scroll-hint{display:inline-flex;align-items:center;gap:8px;color:#b9cae1}
+  .scroll-hint svg{animation:bob 1.9s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+
+  /* ---------- 顶部导航 ---------- */
+  .topnav{
+    position:sticky;top:0;z-index:90;
+    background:rgba(255,255,255,.86);
+    backdrop-filter:blur(14px) saturate(1.5);
+    -webkit-backdrop-filter:blur(14px) saturate(1.5);
+    border-bottom:1px solid var(--line);
+  }
+  .topnav .inner{
+    max-width:1180px;margin:0 auto;padding:0 14px;
+    display:flex;align-items:center;gap:10px;
+    height:56px;overflow-x:auto;scrollbar-width:none;
+  }
+  .topnav .inner::-webkit-scrollbar{display:none}
+  .topnav .brand{
+    flex:0 0 auto;font-weight:800;font-size:.86rem;letter-spacing:-.01em;
+    color:var(--ink);margin-right:6px;white-space:nowrap;
+  }
+  .topnav .brand span{color:var(--blue)}
+  .topnav a{
+    flex:0 0 auto;
+    font-size:.83rem;color:var(--muted);
+    padding:6px 10px;border-radius:8px;white-space:nowrap;
+    transition:color .15s, background .15s;
+  }
+  .topnav a:hover{color:var(--ink);background:#f1f5f9;text-decoration:none}
+  .topnav a.active{color:var(--blue);background:#eff6ff;font-weight:600}
+
+  /* ---------- 主布局 ---------- */
+  .layout{
+    max-width:1180px;margin:0 auto;
+    padding:44px 20px 90px;
+    display:grid;grid-template-columns:224px minmax(0,1fr);
+    gap:52px;align-items:start;
+  }
+  .toc{position:sticky;top:78px;max-height:calc(100vh - 96px);overflow:auto;scrollbar-width:thin}
+  .toc h4{
+    margin:0 0 10px;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--dim);font-weight:700;
+  }
+  .toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+  .toc li{margin:0}
+  .toc a{
+    display:block;padding:6px 12px;margin-left:-2px;
+    border-left:2px solid transparent;
+    font-size:.82rem;line-height:1.5;color:var(--muted);
+    transition:color .15s,border-color .15s,background .15s;
+  }
+  .toc a:hover{color:var(--ink);text-decoration:none}
+  .toc a.active{color:var(--blue);border-left-color:var(--blue);font-weight:600;background:linear-gradient(90deg,#eff6ff,transparent)}
+  .toc .toc-sub a{padding-left:24px;font-size:.77rem}
+  article{min-width:0}
+
+  /* ---------- 章节通用 ---------- */
+  .section{margin:0 0 76px;scroll-margin-top:82px}
+  .section:last-child{margin-bottom:0}
+  .section-head{margin-bottom:22px}
+  .kicker{
+    display:flex;align-items:center;gap:9px;
+    font-size:.73rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase;
+    color:var(--blue);margin-bottom:6px;
+  }
+  .kicker::before{content:"";width:18px;height:2px;background:currentColor;border-radius:2px}
+  h2{
+    font-size:clamp(1.5rem,2.8vw,2.05rem);
+    line-height:1.3;margin:.15em 0 .45em;font-weight:800;letter-spacing:-.025em;
+  }
+  .lede{font-size:1.02rem;color:var(--ink-2);margin:0;max-width:72ch}
+  h3{font-size:1.17rem;font-weight:700;margin:2.1em 0 .55em;letter-spacing:-.015em}
+  h3 .num{
+    font-family:var(--mono);font-size:.7em;color:var(--blue);
+    background:#eff6ff;border-radius:6px;padding:2px 7px;margin-right:8px;vertical-align:2px;
+  }
+  p{margin:.75em 0}
+  .muted{color:var(--muted)}
+
+  /* ---------- 版本大标题 ---------- */
+  .ver{
+    position:relative;
+    border-radius:20px;
+    padding:26px 26px 24px;
+    margin-bottom:28px;
+    background:linear-gradient(135deg,var(--vcs,#eff6ff) 0%,#ffffff 62%);
+    border:1px solid var(--vcl,#dbeafe);
+    overflow:hidden;
+  }
+  .ver::after{
+    content:attr(data-ghost);
+    position:absolute;right:6px;bottom:-30px;
+    font-family:var(--mono);font-weight:800;
+    font-size:7.2rem;line-height:1;
+    color:var(--vc,#2563eb);opacity:.07;
+    pointer-events:none;letter-spacing:-.06em;
+  }
+  .ver-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:relative;z-index:1}
+  .ver-badge{
+    flex:0 0 auto;
+    min-width:66px;height:66px;padding:0 12px;
+    display:grid;place-items:center;
+    border-radius:18px;
+    background:var(--vc,#2563eb);color:#fff;
+    font-family:var(--mono);font-weight:800;font-size:1.08rem;
+    box-shadow:0 10px 24px -12px var(--vc,#2563eb);
+  }
+  .ver-title{margin:0;font-size:clamp(1.35rem,2.6vw,1.75rem);font-weight:800;line-height:1.25}
+  .ver-title small{display:block;font-size:.8rem;font-weight:500;color:var(--muted);margin-top:3px;letter-spacing:0}
+  .ver-meta{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;position:relative;z-index:1}
+  .pill{
+    font-family:var(--mono);font-size:.7rem;
+    padding:3px 9px;border-radius:999px;
+    background:#fff;border:1px solid var(--line);color:var(--ink-2);
+    white-space:nowrap;
+  }
+  .pill.vc{background:var(--vcs,#eff6ff);border-color:var(--vcl,#dbeafe);color:var(--vc,#2563eb);font-weight:600}
+  .ver-oneline{
+    position:relative;z-index:1;
+    margin:16px 0 0;padding-top:14px;
+    border-top:1px dashed var(--vcl,#dbeafe);
+    font-size:.95rem;color:var(--ink-2);
+  }
+  .ver-oneline b{color:var(--ink)}
+
+  /* ---------- 卡片 ---------- */
+  .grid{display:grid;gap:13px;margin:18px 0}
+  .c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .card{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:16px 17px;
+    box-shadow:0 1px 0 rgba(15,23,42,.02);
+  }
+  .card h4{margin:0 0 6px;font-size:.96rem;font-weight:700;display:flex;align-items:center;gap:7px}
+  .card p{margin:0;font-size:.875rem;line-height:1.7;color:var(--muted)}
+  .card .ico{
+    width:22px;height:22px;flex:0 0 auto;border-radius:7px;
+    display:grid;place-items:center;font-size:.72rem;font-weight:800;
+    background:var(--vcs,#eff6ff);color:var(--vc,#2563eb);
+    font-family:var(--mono);
+  }
+
+  /* ---------- 提示块 ---------- */
+  .callout{
+    position:relative;
+    border-radius:14px;
+    padding:15px 18px 15px 19px;
+    margin:20px 0;
+    border:1px solid var(--line);
+    border-left:4px solid var(--slate);
+    background:var(--surface-2);
+  }
+  .callout .ct{
+    display:flex;align-items:center;gap:8px;
+    font-weight:800;font-size:.9rem;margin-bottom:4px;
+  }
+  .callout .ct .badge{
+    font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;
+    padding:2px 7px;border-radius:5px;
+    background:rgba(255,255,255,.7);border:1px solid currentColor;
+    opacity:.85;
+  }
+  .callout p{margin:.35em 0;font-size:.93rem;line-height:1.75}
+  .callout p:last-child{margin-bottom:0}
+  .analogy{background:#fffbeb;border-color:#fde9c0;border-left-color:var(--amber)}
+  .analogy .ct{color:#b45309}
+  .warning{background:#fff5f5;border-color:#fbd7d7;border-left-color:var(--red)}
+  .warning .ct{color:#b91c1c}
+  .insight{background:#f2f7ff;border-color:#d8e6ff;border-left-color:var(--blue)}
+  .insight .ct{color:#1d4ed8}
+  .note{background:#f8fafc;border-color:#e2e8f0;border-left-color:var(--slate)}
+  .note .ct{color:#475569}
+
+  /* ---------- 表格 ---------- */
+  .table-wrap{
+    margin:18px 0;overflow-x:auto;
+    border:1px solid var(--line);border-radius:14px;
+    background:#fff;
+  }
+  table{border-collapse:collapse;width:100%;min-width:620px;font-size:.855rem;line-height:1.6}
+  th,td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  th{
+    background:#f8fafc;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-2);font-weight:800;white-space:nowrap;
+    position:sticky;top:0;
+  }
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fafcff}
+  td strong{color:var(--ink);font-weight:700}
+  .yes{color:var(--green);font-weight:700}
+  .no{color:var(--red);font-weight:700}
+  .part{color:var(--amber);font-weight:700}
+  .nowrap{white-space:nowrap}
+  .cmp{font-size:.8rem;min-width:760px}
+  .cmp th,.cmp td{padding:10px 10px}
+  .cmp th{font-size:.7rem}
+
+  /* ---------- 代码 ---------- */
+  pre{
+    margin:18px 0;
+    background:#0b1324;
+    border:1px solid #1e2c45;
+    border-radius:14px;
+    padding:17px 19px;
+    overflow-x:auto;
+    font-family:var(--mono);
+    font-size:.81rem;
+    line-height:1.75;
+    color:#c7d5e8;
+    tab-size:2;
+  }
+  pre::-webkit-scrollbar{height:8px}
+  pre::-webkit-scrollbar-thumb{background:#2a3b58;border-radius:99px}
+  pre .c{color:#61789a;font-style:italic}
+  pre .m{color:#7dd3fc;font-weight:600}
+  pre .h{color:#86efac}
+  pre .v{color:#fcd34d}
+  pre .s{color:#f0abfc}
+  pre .r{color:#fca5a5}
+  pre .g{color:#64748b}
+  pre .cap{
+    display:block;margin-bottom:10px;padding-bottom:8px;
+    border-bottom:1px solid #1e2c45;
+    color:#7f96b8;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;
+  }
+
+  /* ---------- 时间轴 ---------- */
+  .timeline{position:relative;margin:26px 0 6px;padding-left:28px}
+  .timeline::before{
+    content:"";position:absolute;left:7px;top:8px;bottom:8px;width:2px;
+    background:linear-gradient(180deg,#2563eb,#7c3aed 52%,#059669);
+    border-radius:2px;
+  }
+  .tl{position:relative;margin:0 0 20px}
+  .tl:last-child{margin-bottom:0}
+  .tl::before{
+    content:"";position:absolute;left:-25px;top:7px;
+    width:11px;height:11px;border-radius:50%;
+    background:#fff;border:2.5px solid var(--blue);
+    box-shadow:0 0 0 3px #fff;
+  }
+  .tl.green::before{border-color:var(--green)}
+  .tl.violet::before{border-color:var(--violet)}
+  .tl .yr{font-family:var(--mono);font-weight:800;font-size:.82rem;color:var(--blue);letter-spacing:.02em}
+  .tl.green .yr{color:var(--green)}
+  .tl.violet .yr{color:var(--violet)}
+  .tl p{margin:1px 0 0;font-size:.9rem;color:var(--ink-2);line-height:1.65}
+  .tl p b{color:var(--ink)}
+
+  /* ---------- 图示 ---------- */
+  .diagram{
+    margin:20px 0;padding:18px;
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+  }
+  .diagram .dtitle{
+    font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--dim);font-weight:800;margin-bottom:13px;
+  }
+  .layers{display:grid;gap:7px}
+  .layer{
+    display:grid;grid-template-columns:126px 1fr;gap:12px;align-items:center;
+    padding:10px 14px;border-radius:10px;
+    background:#f8fafc;border:1px solid var(--line);
+    font-size:.85rem;
+  }
+  .layer b{font-family:var(--mono);font-size:.78rem;color:var(--blue);letter-spacing:.02em}
+  .layer span{color:var(--muted);font-size:.83rem}
+  .layer.hl{background:#eff6ff;border-color:#bfdbfe}
+  .layer.hl span{color:var(--ink-2)}
+
+  .hs{display:grid;gap:7px}
+  .hs-row{
+    display:grid;grid-template-columns:76px 1fr 76px;gap:10px;align-items:center;
+    font-size:.78rem;color:var(--muted);text-align:center;
+  }
+  .hs-row .arrow{
+    font-family:var(--mono);font-size:.76rem;
+    padding:7px 10px;border-radius:8px;
+    background:#f2f7ff;border:1px solid #dbeafe;color:#1d4ed8;
+  }
+  .hs-row .arrow.rev{background:#f5f3ff;border-color:#ede9fe;color:#6d28d9}
+  .hs-row .who{font-weight:700;color:var(--ink-2);font-size:.76rem}
+
+  /* ---------- TCP 四次挥手时序图 ---------- */
+  .seq{display:grid;gap:7px;margin:4px 0 2px}
+  .seq-row{display:grid;grid-template-columns:116px minmax(0,1fr) 116px;gap:10px;align-items:center}
+  .seq-state{
+    font-family:var(--mono);font-size:.7rem;line-height:1.35;
+    padding:6px 7px;border-radius:7px;text-align:center;
+    background:#f8fafc;border:1px solid var(--line);color:var(--muted);
+    white-space:nowrap;
+  }
+  .seq-state.a{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
+  .seq-state.b{border-color:#ddd6fe;background:#f5f3ff;color:#6d28d9}
+  .seq-state.wait{border-color:#fcd34d;background:#fffbeb;color:#b45309}
+  .seq-msg{
+    position:relative;height:28px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:.74rem;color:#1d4ed8;
+  }
+  .seq-msg::before{
+    content:"";position:absolute;left:6px;right:6px;top:50%;height:2px;
+    background:currentColor;opacity:.5;border-radius:2px;
+  }
+  .seq-msg::after{
+    content:"";position:absolute;right:4px;top:50%;transform:translateY(-50%);
+    border-left:9px solid currentColor;
+    border-top:5px solid transparent;border-bottom:5px solid transparent;
+    opacity:.85;
+  }
+  .seq-msg.rev{color:#6d28d9}
+  .seq-msg.rev::after{
+    right:auto;left:4px;
+    border-left:0;border-right:9px solid currentColor;
+  }
+  .seq-msg .lbl{position:relative;z-index:1;background:#fff;padding:1px 9px;border-radius:5px;box-shadow:0 0 0 4px #fff}
+  .seq-note{
+    grid-column:1 / -1;text-align:center;
+    font-size:.73rem;color:var(--muted);padding:1px 0 3px;
+  }
+  .seq-wait{
+    grid-column:1 / -1;text-align:center;
+    font-family:var(--mono);font-size:.68rem;color:#b45309;
+    background:#fffbeb;border:1px dashed #fcd34d;border-radius:8px;
+    padding:6px 8px;
+  }
+  @media (max-width:520px){
+    .seq-row{grid-template-columns:1fr;gap:3px}
+    .seq-state{justify-self:start}
+    .seq-msg{height:22px}
+    .seq-msg .lbl{font-size:.66rem}
+  }
+
+  /* ---------- 有序字节流示意 ---------- */
+  .stream{display:grid;gap:8px;margin-top:4px}
+  .stream-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .stream-label{flex:0 0 42px;font-family:var(--mono);font-size:.67rem;color:var(--muted)}
+  .byte{
+    flex:0 0 auto;
+    width:30px;height:27px;display:grid;place-items:center;
+    border:1px solid #93c5fd;background:#dbeafe;color:#1d4ed8;
+    border-radius:6px;font-family:var(--mono);font-size:.67rem;font-weight:700;
+  }
+  .byte.ok{background:#dcfce7;border-color:#86efac;color:#15803d}
+  .byte.lost{background:#fee2e2;border-color:#f87171;color:#b91c1c;border-style:dashed}
+  .byte.buf{background:#f1f5f9;border-color:#cbd5e1;color:#94a3b8;border-style:dashed}
+  .byte.wide{width:auto;padding:0 9px;font-weight:400;font-size:.64rem;white-space:nowrap}
+
+  .rtt{display:grid;gap:9px;margin:6px 0 2px}
+  .rtt-row{display:grid;grid-template-columns:250px minmax(0,1fr) 74px;gap:12px;align-items:center;font-size:.82rem}
+  .rtt-label{color:var(--ink-2)}
+  .rtt-label small{display:block;color:var(--dim);font-size:.72rem;line-height:1.4}
+  .rtt-track{height:20px;background:#f1f5f9;border-radius:6px;overflow:hidden}
+  .rtt-bar{height:100%;border-radius:6px;background:linear-gradient(90deg,#2563eb,#60a5fa)}
+  .rtt-bar.g{background:linear-gradient(90deg,#059669,#34d399)}
+  .rtt-bar.v{background:linear-gradient(90deg,#7c3aed,#a78bfa)}
+  .rtt-bar.a{background:linear-gradient(90deg,#d97706,#fbbf24)}
+  .rtt-val{font-family:var(--mono);font-weight:800;font-size:.78rem;color:var(--ink-2);text-align:right}
+
+  /* ---------- 队头阻塞演示 ---------- */
+  .hol-demo{margin:20px 0}
+  .hol-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .hol-tab{
+    font-family:var(--mono);font-size:.78rem;font-weight:700;
+    padding:7px 13px;border-radius:9px;cursor:pointer;
+    background:#fff;border:1px solid var(--line);color:var(--muted);
+    transition:.15s;
+  }
+  .hol-tab:hover{border-color:var(--line-2);color:var(--ink)}
+  .hol-tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .hol-panel{
+    display:none;
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:18px;
+  }
+  .hol-panel.on{display:block}
+  .hol-panel .ph{font-size:.84rem;color:var(--muted);margin:0 0 14px}
+  .hol-panel .ph b{color:var(--ink)}
+  .lane{display:flex;align-items:center;gap:6px;margin:7px 0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+  .lane .name{
+    flex:0 0 66px;font-family:var(--mono);font-size:.7rem;color:var(--dim);
+  }
+  .pkt{
+    flex:0 0 auto;
+    height:26px;min-width:46px;padding:0 8px;
+    display:grid;place-items:center;
+    border-radius:6px;font-family:var(--mono);font-size:.66rem;
+    background:#dbeafe;border:1px solid #93c5fd;color:#1d4ed8;
+  }
+  .pkt.lost{background:#fee2e2;border-color:#f87171;color:#b91c1c;font-weight:700}
+  .pkt.stuck{background:#f1f5f9;border-color:#e2e8f0;color:#94a3b8;border-style:dashed}
+  .pkt.ok{background:#dcfce7;border-color:#86efac;color:#15803d}
+  .hol-note{font-size:.8rem;color:var(--muted);margin:12px 0 0;padding-top:10px;border-top:1px dashed var(--line)}
+  .hol-note b{color:var(--ink-2)}
+
+  /* ---------- FAQ ---------- */
+  details{
+    background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:14px 18px;margin:10px 0;
+    transition:border-color .15s;
+  }
+  details[open]{border-color:#bfdbfe;background:#fcfdff}
+  details + details{margin-top:9px}
+  summary{
+    cursor:pointer;font-weight:700;font-size:.935rem;line-height:1.6;
+    list-style:none;display:flex;gap:10px;align-items:flex-start;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary::before{
+    content:"Q";flex:0 0 auto;
+    width:20px;height:20px;margin-top:2px;border-radius:6px;
+    display:grid;place-items:center;
+    font-family:var(--mono);font-size:.68rem;font-weight:800;
+    background:#eff6ff;color:var(--blue);border:1px solid #dbeafe;
+  }
+  details p{font-size:.9rem;color:var(--ink-2);margin:.65em 0 .15em;padding-left:30px}
+  details p:last-child{margin-bottom:0}
+  details p code{white-space:normal}
+
+  /* ---------- 统计 ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}
+  .stat{
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:15px 12px;text-align:center;
+  }
+  .stat b{display:block;font-family:var(--mono);font-size:1.45rem;line-height:1.2;color:var(--blue)}
+  .stat span{display:block;font-size:.72rem;color:var(--muted);margin-top:3px}
+
+  /* ---------- 页脚 ---------- */
+  .footer{
+    border-top:1px solid var(--line);
+    background:#fff;
+    padding:36px 20px 46px;
+  }
+  .footer .inner{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:flex-start}
+  .footer p{margin:0;font-size:.82rem;color:var(--muted);max-width:60ch}
+  .footer .top-link{font-size:.82rem;font-weight:600;white-space:nowrap}
+
+  /* ---------- 入场动画 ---------- */
+  .js .reveal{opacity:0;transform:translateY(14px)}
+  .js .reveal.in{opacity:1;transform:none;transition:opacity .65s ease,transform .65s cubic-bezier(.2,.7,.3,1)}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .js .reveal{opacity:1;transform:none}
+    .scroll-hint svg{animation:none}
+    *{transition:none!important}
+  }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:980px){
+    .layout{grid-template-columns:1fr;gap:0;padding-top:32px}
+    .toc{display:none}
+  }
+  @media (max-width:720px){
+    .hero{padding:56px 18px 66px}
+    .ver{padding:20px 18px}
+    .ver::after{font-size:5rem;bottom:-16px}
+    .ver-meta{margin-left:0;width:100%}
+    .grid.c2,.grid.c3{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .rtt-row{grid-template-columns:1fr;gap:4px}
+    .rtt-val{text-align:left}
+    .layer{grid-template-columns:1fr;gap:3px}
+    .hs-row{grid-template-columns:58px 1fr 58px}
+    .section{margin-bottom:60px}
+    pre{font-size:.76rem;padding:14px}
+    h2{font-size:1.5rem}
+  }
+  @media print{
+    .topnav,.toc,#progress,.scroll-hint{display:none!important}
+    .js .reveal{opacity:1!important;transform:none!important}
+    body{background:#fff}
+    .hero{background:#fff;color:#000;padding:20px}
+    .hero h1,.hero .sub,.grad{color:#000;-webkit-text-fill-color:#000}
+    .layout{display:block;padding:0}
+    .section{page-break-inside:avoid}
+  }
+</style>
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+
+<!-- ====================== 首屏 ====================== -->
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow"><span class="dot"></span>Web 基础设施 · 深度回顾</div>
+    <h1>HTTP 协议演进史<br><span class="grad">从 0.9 到 3.0</span></h1>
+    <p class="sub">
+      三十年，五次版本迭代，一场关于<strong>延迟</strong>、<strong>连接</strong>与<strong>队头阻塞</strong>的持久战。
+      从一行只有 <code style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.15);color:#bae6fd">GET</code> 的请求，
+      到跑在 UDP 之上的 QUIC —— 每一代协议，都是在给上一代"打补丁"打到极限之后，换一条赛道。
+    </p>
+    <div class="chips">
+      <span class="chip"><b>1991</b> HTTP/0.9</span>
+      <span class="chip"><b>1996</b> HTTP/1.0</span>
+      <span class="chip"><b>1997</b> HTTP/1.1</span>
+      <span class="chip"><b>2015</b> HTTP/2</span>
+      <span class="chip"><b>2022</b> HTTP/3</span>
+    </div>
+    <div class="hero-foot">
+      <span class="scroll-hint">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        向下滚动开始
+      </span>
+      <span class="sep"></span>
+      <span>网络地基 · 版本演进 · 对比表 · 队头阻塞演示 · 常见误区</span>
+      <span class="sep"></span>
+      <span>约 35 分钟</span>
+    </div>
+  </div>
+</header>
+
+<!-- ====================== 导航 ====================== -->
+<nav class="topnav" aria-label="章节导航">
+  <div class="inner">
+    <span class="brand">HTTP<span>·</span>EVOLUTION</span>
+    <a href="#overview">导读</a>
+    <a href="#foundation">网络地基</a>
+    <a href="#http09">HTTP/0.9</a>
+    <a href="#http10">HTTP/1.0</a>
+    <a href="#http11">HTTP/1.1</a>
+    <a href="#http2">HTTP/2</a>
+    <a href="#http3">HTTP/3</a>
+    <a href="#compare">全维度对比</a>
+    <a href="#hol">队头阻塞</a>
+    <a href="#myths">常见误区</a>
+  </div>
+</nav>
+
+<div class="layout">
+  <!-- ====================== 侧边目录 ====================== -->
+  <aside class="toc" aria-label="目录">
+    <h4>目录</h4>
+    <ol>
+      <li><a href="#overview">导读：一条主线</a></li>
+      <li><a href="#foundation">一、网络地基</a></li>
+      <li class="toc-sub"><a href="#tcp">TCP：可靠但死板</a></li>
+      <li class="toc-sub"><a href="#udp">UDP：快但不负责</a></li>
+      <li class="toc-sub"><a href="#rtt">RTT：往返时延</a></li>
+      <li class="toc-sub"><a href="#tls">TLS 与 RTT 账本</a></li>
+      <li><a href="#http09">二、HTTP/0.9（1991）</a></li>
+      <li><a href="#http10">三、HTTP/1.0（1996）</a></li>
+      <li><a href="#http11">四、HTTP/1.1（1997）</a></li>
+      <li><a href="#spdy">五、SPDY：被跳过的一环</a></li>
+      <li><a href="#http2">六、HTTP/2（2015）</a></li>
+      <li><a href="#quic">七、QUIC：换掉 TCP</a></li>
+      <li><a href="#http3">八、HTTP/3（2022）</a></li>
+      <li><a href="#compare">九、全维度对比</a></li>
+      <li><a href="#hol">十、三次队头阻塞</a></li>
+      <li><a href="#optimization">十一、优化手段变迁</a></li>
+      <li><a href="#myths">十二、常见误区</a></li>
+      <li><a href="#summary">十三、总结与速记</a></li>
+    </ol>
+  </aside>
+
+  <article>
+
+    <!-- ====================== 导读 ====================== -->
+    <section class="section" id="overview">
+      <div class="section-head reveal">
+        <div class="kicker">Reading Map</div>
+        <h2>先看主线：一部"减少等待"的历史</h2>
+        <p class="lede">
+          HTTP 从来不是一次性设计出来的。每一版都诞生于上一版被业务压到喘不过气的时刻，
+          因此理解 HTTP 最好的方式，不是背特性，而是回答三个问题：<strong>当时在痛什么？这一版怎么治？治完又留下了什么新病？</strong>
+        </p>
+      </div>
+
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">⏱</span>关键词一：延迟</h4>
+          <p>用户感知的不是带宽，而是 RTT。一个页面几十个资源，每次握手 1~3 个 RTT，累加起来就是"白屏两秒"。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🚧</span>关键词二：队头阻塞</h4>
+          <p>前面的请求/数据包卡住，后面全部干等。它在应用层、TCP 层、QUIC 层反复出现，是整部演进史的反派。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🔗</span>关键词三：连接</h4>
+          <p>短连接 → 持久连接 → 单连接多路复用 → 连接与 IP 解耦。连接模型一变，整个优化策略都要重写。</p>
+        </div>
+      </div>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">MAIN LINE</span>一句话记住整条主线</div>
+        <p>
+          <b>HTTP/1.0</b> 解决了"能不能表达"；<b>HTTP/1.1</b> 解决了"连接太贵"（持久连接）；
+          <b>HTTP/2</b> 解决了"并发太低"（多路复用）；<b>HTTP/3</b> 解决了"TCP 太固执"（换成 QUIC）。
+          战场从<strong>应用层</strong>一路下沉到<strong>传输层</strong>，最后干脆把 TCP 换掉了。
+        </p>
+      </div>
+
+      <h3><span class="num">00</span>三十年的时间轴</h3>
+      <div class="timeline reveal">
+        <div class="tl"><div class="yr">1969 — 1983</div><p><b>ARPANET 与 TCP/IP 成型。</b>1969 年 ARPANET 首次连通；1974 年 Cerf 与 Kahn 提出 TCP；1983 年 ARPANET 全面切换到 TCP/IP。今天所有 HTTP 都跑在这套地基上。</p></div>
+        <div class="tl"><div class="yr">1989 — 1991</div><p><b>WWW 诞生。</b>Tim Berners-Lee 在 CERN 提出万维网构想，写了第一个浏览器和服务器，顺带发明了 HTTP/0.9 —— 一个只有一行请求的协议。</p></div>
+        <div class="tl"><div class="yr">1993 — 1994</div><p><b>浏览器大众化。</b>Mosaic 让图片和网页走进普通人的电脑；Netscape 成立，并在这段时间发明了 Cookie，给无状态的 HTTP 补上了"记忆"。</p></div>
+        <div class="tl"><div class="yr">1996</div><p><b>HTTP/1.0 发布（RFC 1945）。</b>头部、状态码、Content-Type 登场，网页终于能图文混排、能提交表单。但每个请求仍然新建一条 TCP 连接。</p></div>
+        <div class="tl"><div class="yr">1997 / 1999</div><p><b>HTTP/1.1 发布（RFC 2068 / RFC 2616）。</b>持久连接成为默认，Host 头让一台服务器托管成千上万个网站，分块传输、Range、精细缓存全部到位。</p></div>
+        <div class="tl"><div class="yr">2009</div><p><b>Google 发布 SPDY。</b>二进制分帧、多路复用、头部压缩、服务器推送 —— 它没有成为标准，却成了 HTTP/2 的蓝本。</p></div>
+        <div class="tl violet"><div class="yr">2015</div><p><b>HTTP/2 正式标准化（RFC 7540）。</b>一条 TCP 连接承载成百上千条并发流，头部压缩大幅降低开销。但 TCP 层的队头阻塞仍然无解。</p></div>
+        <div class="tl violet"><div class="yr">2012 — 2021</div><p><b>QUIC 从实验走向标准（RFC 9000）。</b>Google 先在 Chrome 里试，IETF 接手重构，把可靠传输搬到 UDP 之上，内置 TLS 1.3。</p></div>
+        <div class="tl green"><div class="yr">2022</div><p><b>HTTP/3 发布（RFC 9114）。</b>HTTP 语义不变，传输层换成 QUIC：0-RTT 建连、流间无队头阻塞、连接可以跟着用户从 WiFi 迁移到 5G。</p></div>
+      </div>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">READING TIP</span>怎么读这篇长文</div>
+        <p>建议顺序：先读「网络地基」建立 TCP/UDP 直觉 → 按版本顺序读，重点看每节末尾的<b>"它解决了上一版的什么"</b>表格 → 最后读「全维度对比」和「三次队头阻塞」做收束。每节都配了生活化比喻，卡住时先看比喻。</p>
+      </div>
+    </section>
+
+    <!-- ====================== 网络地基 ====================== -->
+    <section class="section" id="foundation">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 01 · Foundation</div>
+        <h2>网络地基：HTTP 脚下踩着谁</h2>
+        <p class="lede">
+          HTTP 只是"信的内容格式"，它不管信怎么送到。真正决定延迟、可靠性和队头阻塞的，是下面的 TCP、UDP 和 IP。
+          不把这层地基讲清楚，后面 HTTP/2 为什么会被一个丢包拖垮、HTTP/3 为什么非要改用 UDP，都会变成死记硬背。
+        </p>
+      </div>
+
+      <h3><span class="num">1.1</span>一张图看懂分层：每层只操心一件事</h3>
+      <div class="diagram reveal">
+        <div class="dtitle">TCP/IP 四层模型（HTTP 视角）</div>
+        <div class="layers">
+          <div class="layer hl"><b>应用层</b><span>HTTP、DNS、WebSocket —— 规定"报文长什么样、语义是什么"</span></div>
+          <div class="layer hl"><b>传输层</b><span>TCP、UDP、QUIC —— 规定"数据怎么端到端地送，可靠还是不可靠"</span></div>
+          <div class="layer"><b>网络层</b><span>IP、ICMP —— 规定"包怎么从一台机器路由到另一台机器"，尽力而为</span></div>
+          <div class="layer"><b>链路层</b><span>以太网、Wi-Fi、光纤 —— 规定"相邻两个设备之间怎么传电信号/帧"</span></div>
+        </div>
+      </div>
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>寄一份跨国快递</div>
+        <p>
+          <b>HTTP</b> 是你写的信（格式、措辞、要不要回执）；<b>TCP</b> 是快递公司（保证按顺序送到、丢了重发）；
+          <b>IP</b> 是公路和机场（只负责找路，不保证不堵车、不保证不丢件）；<b>DNS</b> 是电话簿（把"example.com"翻译成具体地址）。
+          你写信用什么语言，和快递公司怎么运，是两件独立的事 —— 这正是 HTTP/3 能"只换运输公司、不换信封格式"的原因。
+        </p>
+      </div>
+
+      <h3><span class="num">1.2</span>IP 与 DNS：先找到门，再敲门</h3>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">IP</span>尽力而为的寻址层</h4>
+          <p>IP 只负责把数据包从 A 送到 B，<b>不保证顺序、不保证到达、不保证不重复</b>。每个包独立选路，可能走不同路径，因此到达顺序可能乱。IPv4 地址 32 位，IPv6 128 位。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">DNS</span>互联网的电话簿</h4>
+          <p>把 <code>example.com</code> 解析成 IP。默认走 UDP 53 端口，因为一次查询一问一答、数据小，用 UDP 省掉握手最划算。解析本身也要花时间，通常 0~1 个 RTT，且能被缓存。</p>
+        </div>
+      </div>
+      <p>所以一次完整的网页访问，粗略顺序是：<b>DNS 解析 → TCP 握手 → TLS 握手 → 发送 HTTP 请求 → 等待响应 → 渲染</b>。后面所有"省 RTT"的优化，都是在这条链上砍步骤。</p>
+
+      <h3 id="tcp"><span class="num">1.3</span>TCP：可靠，但有点"死板"的快递</h3>
+      <p>TCP 把 IP 这种"不可靠的送信服务"包装成了<b>可靠的、有序的字节流</b>。它要解决四件事：建立连接、确认收到、丢了重发、别把网络挤爆。</p>
+
+      <h4 style="font-size:.95rem;margin:18px 0 4px">三次握手：先确认双方都能收发</h4>
+      <div class="diagram reveal">
+        <div class="dtitle">TCP 三次握手（占 1 个 RTT）</div>
+        <div class="hs">
+          <div class="hs-row"><span class="who">客户端</span><span class="arrow">SYN（我要连你，我的序号是 x）──▶</span><span class="who">服务端</span></div>
+          <div class="hs-row"><span class="who">客户端</span><span class="arrow rev">◀── SYN + ACK（收到，我的序号是 y）</span><span class="who">服务端</span></div>
+          <div class="hs-row"><span class="who">客户端</span><span class="arrow">ACK（收到你的序号了）──▶</span><span class="who">服务端</span></div>
+        </div>
+      </div>
+      <p class="muted" style="font-size:.88rem">为什么不是两次？两次握手无法让服务端确认"客户端真的收到了我的 SYN-ACK"，也无法防止一个延迟了很久的旧连接请求突然到达、被误当成新连接。三次是双方都确认"我能发、你能收，你能发、我能收"的最小次数。</p>
+
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">①</span>可靠传输</h4>
+          <p>每个字节都有序号，接收方回 ACK；超时没收到就重传，连续收到 3 个重复 ACK 就快速重传。重复包会被去重，乱序包会被重排。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">②</span>流量控制</h4>
+          <p>接收方通过窗口（Window）告诉发送方"我还能收多少"，防止发得太快把对方缓冲区撑爆。这是端到端的。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">③</span>拥塞控制</h4>
+          <p>发送方猜测网络能承受多少（cwnd），从慢启动开始指数增长，遇到丢包就降速。CUBIC、BBR 都是这套思路的现代版本。</p>
+        </div>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">拆开看：什么叫"有序字节流"？</h4>
+      <p>
+        "有序字节流"其实是两个承诺拼在一起：<b>字节流</b>说的是"TCP 眼里只有字节，没有消息边界"；<b>有序</b>说的是"每个字节都有编号，接收方按编号交付"。
+        前者解释了为什么 HTTP 必须自己划边界，后者解释了为什么一个丢包会堵住后面所有数据。
+      </p>
+
+      <div class="diagram reveal">
+        <div class="dtitle">每个字节都有编号：缺口会挡住后面的字节</div>
+        <div class="stream">
+          <div class="stream-row">
+            <span class="stream-label">发送</span>
+            <span class="byte">1</span><span class="byte">2</span><span class="byte">3</span><span class="byte">4</span><span class="byte">5</span><span class="byte">6</span><span class="byte">7</span><span class="byte">8</span>
+          </div>
+          <div class="stream-row">
+            <span class="stream-label">网络</span>
+            <span class="byte ok">1</span><span class="byte ok">2</span><span class="byte lost">3</span><span class="byte lost">4</span><span class="byte buf">5</span><span class="byte buf">6</span><span class="byte buf">7</span><span class="byte buf">8</span>
+          </div>
+          <div class="stream-row">
+            <span class="stream-label">交付</span>
+            <span class="byte ok">1</span><span class="byte ok">2</span><span class="byte wide">之后等待 3、4 重传；5~8 暂存</span>
+          </div>
+        </div>
+        <p class="muted" style="font-size:.78rem;margin:9px 0 0">红 = 丢失；灰 = 已到达，但因为前面的缺口不能交给应用。</p>
+      </div>
+
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">#</span>编号：按字节，不按包</h4>
+          <p>TCP 给每个字节一个 32 位序列号（不是每个报文段一个），初始序号随机。发送 100 字节，下一段的序号就加 100。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">↺</span>重排：乱序先存着</h4>
+          <p>后到的段先放进接收缓冲区，重复的段直接丢弃；接收方只把"从期望序号开始连续"的那一段交给应用。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">✓</span>确认：累积 ACK</h4>
+          <p>ACK 里的编号表示"这个序号之前的字节我都连续收到了"。缺口没补上，ACK 就不前进，发送方据此重传。</p>
+        </div>
+      </div>
+
+      <p>
+        所以"有序"不是网络真的按序送包 —— IP 层可能乱序、丢包、重复。TCP 只是在<b>接收端</b>把这些乱序的段重新排好，再像一条连续的字节河流一样交给应用。
+        代价是：只要有一个字节没到，它后面的字节哪怕已经到了，也只能在缓冲区里等着。这就是<b>队头阻塞</b>的根。
+      </p>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">关键</span>字节流的副作用：没有"消息边界"</div>
+        <p>
+          TCP 只保证<b>把字节按序交给应用</b>，它不记得你分几次 <code>write()</code>，也不保留任何"一条消息"的边界。你发两次 100 字节，对方可能一次读到 200 字节，也可能分三次读到。
+          所以 HTTP 必须自己划边界：要么用 <code>Content-Length</code> 说明"总共多少字节"，要么用 <code>chunked</code> 一块块标长度，要么直接关连接表示"到此为止"。
+          这不是 TCP 的 bug，而是"字节流"这种抽象必然带来的分工 —— <b>传输层管字节，应用层管消息</b>。
+        </p>
+      </div>
+
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">关键</span>TCP 的"死板"就藏在"有序字节流"里</div>
+        <p>
+          TCP 向应用层承诺：<b>交给你的一定是一个完整、按序的字节流</b>。为了实现这个承诺，如果 1 号包丢了、2/3/4 号包已经到了，
+          内核也必须把它们压在缓冲区里，等 1 号重传成功后再一起上交。这就是<b>传输层队头阻塞（TCP HOL Blocking）</b>。
+          对 HTTP/2 来说，这意味着：<b>所有复用在同一连接上的流，会被一个丢失的包连坐</b>。这正是 HTTP/3 要解决的核心问题。
+        </p>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>一条必须按章节读的小说</div>
+        <p>TCP 像一条装配流水线：第 3 个零件没到，第 4、5、6 个零件到了也不能往下传，必须等第 3 个补上。哪怕第 4~6 个是另一张订单（另一条 HTTP 流）的零件，也得一起等 —— 因为流水线只有一条，而且规定"必须按序"。</p>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">四次挥手：挂电话也要双方都确认</h4>
+      <p>
+        关闭连接不是"一次断开"，而是<b>两个方向各关一次</b>：主动关闭方发 <code>FIN</code>，对方回 <code>ACK</code>；等对方也把数据发完，再发自己的 <code>FIN</code>，最后回 <code>ACK</code>。
+        逻辑上是 4 个报文；如果对方恰好也没有数据了，<code>ACK</code> 和 <code>FIN</code> 可以合并在同一个报文里，实际可能只有 3 个。所以它<b>不一定比握手多一个 RTT</b> —— 真正多出来的是"另一个方向的关闭"。
+      </p>
+      <div class="diagram reveal" role="img" aria-label="四次挥手时序：主动关闭方 A 发送 FIN，被动关闭方 B 回 ACK 并进入 CLOSE_WAIT；B 发完数据后发送 FIN，A 回 ACK 并进入 TIME_WAIT，等待 2MSL 后才关闭。">
+        <div class="dtitle">四次挥手与 TIME_WAIT（左：主动关闭方 A　右：被动关闭方 B；状态为报文之后）</div>
+        <div class="seq">
+          <div class="seq-row">
+            <span class="seq-state a">FIN_WAIT_1</span>
+            <span class="seq-msg"><span class="lbl">FIN</span></span>
+            <span class="seq-state b">ESTABLISHED</span>
+          </div>
+          <div class="seq-row">
+            <span class="seq-state a">FIN_WAIT_2</span>
+            <span class="seq-msg rev"><span class="lbl">ACK</span></span>
+            <span class="seq-state b">CLOSE_WAIT</span>
+          </div>
+          <div class="seq-note">B 的应用可能还有数据要发（A 仍可接收，这叫半关闭）；等 B 也调用 close()，才进入下一步</div>
+          <div class="seq-row">
+            <span class="seq-state a">FIN_WAIT_2</span>
+            <span class="seq-msg rev"><span class="lbl">FIN</span></span>
+            <span class="seq-state b">LAST_ACK</span>
+          </div>
+          <div class="seq-row">
+            <span class="seq-state wait">TIME_WAIT</span>
+            <span class="seq-msg"><span class="lbl">ACK</span></span>
+            <span class="seq-state b">CLOSED</span>
+          </div>
+          <div class="seq-wait">A 在 TIME_WAIT 中等待 2MSL，之后才真正释放四元组 → CLOSED</div>
+        </div>
+      </div>
+      <p>
+        几个关键状态：A 发完 FIN 进入 <code>FIN_WAIT_1</code>，收到 ACK 进入 <code>FIN_WAIT_2</code>；B 收到 FIN 进入 <code>CLOSE_WAIT</code>，此时它的应用还可以继续发数据。
+        等 B 也调用 <code>close()</code> 发出 FIN，B 进入 <code>LAST_ACK</code>；A 回 ACK 后进入 <code>TIME_WAIT</code>，B 直接 <code>CLOSED</code>。
+      </p>
+
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">重点</span>TIME_WAIT 为什么要等 2MSL？</div>
+        <p><b>① 保证最后那个 ACK 能送到。</b>这个 ACK 没有回复。如果它丢了，B 会以为 FIN 没被确认而<b>重传 FIN</b>；A 必须还在，才能再补一个 ACK。否则 A 已彻底关闭，收到 FIN 只能用 <code>RST</code> 回应，B 就会以"连接被重置"收场，而不是正常关闭。</p>
+        <p><b>② 防止旧连接的报文"串台"。</b>MSL 是报文在网络中能存活的最长时间。等 2MSL，可以保证这条连接里所有迟到的旧报文都已经过期消失；此后同一个四元组被新连接复用时，就不会收到"上一个时代"的数据。</p>
+        <p><b>为什么是 2MSL 而不是 1MSL：</b>最后那个 ACK 最多走 1 个 MSL 到达 B；如果它丢了，B 重传的 FIN 最多再走 1 个 MSL 回来。两段相加，正好覆盖最坏情况。</p>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>挂电话后为什么还要在线上待一会儿</div>
+        <p>
+          你说"我挂了"，对方说"好"。但你并不确定这个"好"有没有传到。于是你多等一会儿：如果对方又问"你刚说什么？"，你还能再答一次。
+          同时，等上一通电话的残音彻底消失，再把这条线路交给下一个人 —— 这就是 TIME_WAIT 的两个理由。
+        </p>
+      </div>
+
+      <p class="muted" style="font-size:.88rem">这也解释了一个常见的运维现象：高并发短连接服务器上会堆积大量 <code>TIME_WAIT</code>（Linux 上通常约 60 秒）。注意区分 <code>CLOSE_WAIT</code>：那是对方已经关了、本机应用却一直没调用 <code>close()</code>，大量出现通常意味着代码泄漏。HTTP/1.1 的持久连接减少了关闭次数，HTTP/3 则用 Connection ID 标识连接、不再绑定四元组，从机制上绕开了 TIME_WAIT。</p>
+
+      <h3 id="udp"><span class="num">1.4</span>UDP：快，但什么都不保证</h3>
+      <p>UDP 只做两件事：加个端口号、算个校验和。它<b>不握手、不确认、不重传、不排序、不管拥塞</b>。一个 UDP 数据报就是一个独立的包裹，发出去就不管了。</p>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th>维度</th><th>TCP</th><th>UDP</th></tr></thead>
+          <tbody>
+            <tr><td>连接</td><td>面向连接，先握手</td><td>无连接，直接发</td></tr>
+            <tr><td>可靠性</td><td>确认 + 重传，保证送达</td><td>不保证，丢了就丢了</td></tr>
+            <tr><td>顺序</td><td>严格按序交付</td><td>不保证顺序</td></tr>
+            <tr><td>传输形式</td><td>字节流（没有消息边界）</td><td>数据报（保留消息边界）</td></tr>
+            <tr><td>拥塞控制</td><td>有，会主动降速</td><td>没有，应用自己决定</td></tr>
+            <tr><td>头部开销</td><td>20 字节起</td><td>8 字节</td></tr>
+            <tr><td>典型用途</td><td>HTTP/1.1、HTTP/2、邮件、文件传输</td><td>DNS、DHCP、音视频、游戏、<b>QUIC / HTTP/3</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>挂号信 vs 明信片</div>
+        <p>TCP 是挂号信：签收、丢失补寄、按编号排序，稳但慢；UDP 是往楼下扔明信片：扔出去就不管，可能丢、可能后到，但极快、极轻。QUIC 的做法是：<b>用明信片当信封，自己在上面写一整套挂号信的单号、签收和重发规则</b> —— 这就是"在 UDP 之上实现可靠传输"。</p>
+      </div>
+
+      <h3 id="rtt"><span class="num">1.5</span>RTT：网络世界里的"来回一趟"</h3>
+      <p>
+        <b>RTT（Round-Trip Time，往返时延）</b>指的是：从发送方发出一个数据包（或一个请求）开始，到它收到对方的确认/响应为止，所经历的总时间，单位通常是毫秒。
+        它不是"数据从 A 到 B 要多久"的单程时间，而是<b>一去一回</b>的完整一趟。
+      </p>
+
+      <div class="diagram reveal">
+        <div class="dtitle">一个 RTT = 去程 + 回程</div>
+        <div class="hs">
+          <div class="hs-row"><span class="who">客户端</span><span class="arrow">请求 ──▶</span><span class="who">服务端</span></div>
+          <div class="hs-row"><span class="who">客户端</span><span class="arrow rev">◀── 响应 / ACK</span><span class="who">服务端</span></div>
+        </div>
+        <p class="muted" style="font-size:.83rem;margin:10px 0 0">从发出请求到收到响应，这一整趟才叫一个 RTT。只算单程叫单向时延（one-way delay），通常近似为 RTT 的一半，但去回路径不对称时不一定。</p>
+      </div>
+
+      <p>
+        为什么网络协议都用"往返"来计时？因为两台机器的时钟并没有同步，发送方无法知道包"什么时候到达对方"，只能记录<b>自己什么时候发出、什么时候收到回复</b>。
+        这个时间差用同一个本地时钟就能测出来，不依赖对时 —— 这就是 RTT 能成为 TCP 超时重传、拥塞控制、TLS 握手、HTTP 性能优化共同"计价单位"的原因。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 6px">RTT 里到底包含了什么</h4>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:18%">组成</th><th style="width:48%">含义</th><th>什么时候占主导</th></tr></thead>
+          <tbody>
+            <tr><td><strong>传播时延</strong></td><td>信号在光纤、空气里跑的时间，约等于距离 ÷ 光速。光纤中的光速约为真空的 2/3，即约 20 万 km/s。</td><td>跨洲、跨洋、卫星链路</td></tr>
+            <tr><td><strong>传输时延</strong></td><td>把数据推上链路所需的时间，约等于数据量 ÷ 带宽。</td><td>大文件、低带宽链路</td></tr>
+            <tr><td><strong>排队时延</strong></td><td>数据包在路由器、交换机的缓冲区里排队等待转发的时长。</td><td>网络拥塞、突发流量</td></tr>
+            <tr><td><strong>处理时延</strong></td><td>设备查表、NAT 转换、代理转发等消耗的时间。</td><td>链路中间设备多、规则复杂</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 6px">感受一下量级</h4>
+      <div class="stats reveal">
+        <div class="stat"><b>0.1–2 ms</b><span>同机房 / 同城</span></div>
+        <div class="stat"><b>20–50 ms</b><span>国内跨省</span></div>
+        <div class="stat"><b>150–250 ms</b><span>跨太平洋</span></div>
+        <div class="stat"><b>500–700 ms</b><span>地球同步卫星</span></div>
+      </div>
+      <p class="muted" style="font-size:.85rem">跨洋 RTT 有一个物理下限：地球半圈约 2 万公里，光在光纤里约 20 万 km/s，单程至少 100 ms，往返至少 200 ms。再多的带宽也缩短不了这段距离 —— 这正是 CDN 要把内容搬到离用户更近的地方的原因。</p>
+
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">别混淆</span>RTT ≠ 带宽</div>
+        <p><b>带宽</b>决定"管子有多粗"，即每秒最多能灌多少数据；<b>RTT</b> 决定"管子有多长"，即一个来回要等多久。高带宽 + 高 RTT 的链路被称为"长肥管道"（Long Fat Network）：水管很粗，但水厂很远，开闸后第一股水仍要等很久才到。</p>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>用"喊话"理解 RTT</div>
+        <p>你隔着山谷喊一声"在吗"，对方听到后回一声"在"。从你开口到听见回应，这段时间就是 RTT。山谷越宽（距离越远），RTT 越大；你喊得再大声（带宽再高），也不会让声音跑得更快。如果山谷里还堵着一群人在排队传话（拥塞），RTT 会进一步变长。</p>
+      </div>
+
+      <p>
+        测量 RTT 的方式有很多：<code>ping</code> 用 ICMP 回显测的是网络层 RTT，但可能被限速或屏蔽；TCP 握手（SYN → SYN-ACK）测到的更接近 HTTP 实际经历；浏览器的 <code>PerformanceResourceTiming</code> 可以拆出连接、TLS、请求各阶段；QUIC 的 ACK 帧还携带 <code>ack_delay</code>，能更精确地估算。
+        不管用哪种，RTT 都不是一个固定值：路由变化、跨网、Wi-Fi 重传、拥塞排队都会让它波动，所以工程上更关注 <b>p50 / p95</b> 和抖动（jitter），而不是单次测量。
+      </p>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">串联</span>后面每一章，都在和 RTT 算账</div>
+        <p>TCP 握手 1 个 RTT、TLS 1.3 再加 1 个、HTTP 请求响应至少 1 个…… 一个页面要经历几十上百个 RTT。HTTP/1.1 的持久连接、HTTP/2 的多路复用、HTTP/3 的 1-RTT / 0-RTT，本质上都是在<b>减少 RTT 的次数</b>，而不是减少字节数。</p>
+      </div>
+
+      <h3 id="tls"><span class="num">1.6</span>TLS 与 RTT 账本：HTTPS 到底多花了几个来回</h3>
+      <p>HTTPS 就是 HTTP over TLS。TLS 负责三件事：<b>加密</b>（别人看不懂）、<b>身份认证</b>（证书证明服务器是真的）、<b>完整性</b>（内容没被篡改）。代价是握手：</p>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">TLS</span>1.2 与 1.3 的差距</h4>
+          <p>TLS 1.2 完整握手需要 <b>2 个 RTT</b>；TLS 1.3 把它压缩到 <b>1 个 RTT</b>，还支持会话恢复时的 <b>0-RTT</b>（拿上次的密钥直接发数据，但有重放攻击风险，只适合幂等请求）。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">ALPN</span>在握手时就把协议谈好</h4>
+          <p>ALPN 让客户端在 TLS 握手时就声明"我支持 h2 / h3"，避免额外一次协商往返。HTTP/2 在浏览器里基本只跑在 TLS 上，靠的就是 ALPN 协商出 <code>h2</code>。</p>
+        </div>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:20px 0 4px">握手要花几个 RTT？</h4>
+      <div class="rtt reveal">
+        <div class="rtt-row">
+          <div class="rtt-label">HTTP/1.0 明文<small>TCP 三次握手</small></div>
+          <div class="rtt-track"><div class="rtt-bar" style="width:33%"></div></div>
+          <div class="rtt-val">1 RTT</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTP/1.1 明文（复用连接）<small>首次 1 RTT，之后 0</small></div>
+          <div class="rtt-track"><div class="rtt-bar" style="width:33%"></div></div>
+          <div class="rtt-val">1 → 0</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTPS + TLS 1.2<small>TCP 1 + TLS 2</small></div>
+          <div class="rtt-track"><div class="rtt-bar a" style="width:100%"></div></div>
+          <div class="rtt-val">3 RTT</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTPS + TLS 1.3<small>TCP 1 + TLS 1</small></div>
+          <div class="rtt-track"><div class="rtt-bar v" style="width:67%"></div></div>
+          <div class="rtt-val">2 RTT</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTP/2 + TLS 1.3<small>一条连接，多流复用</small></div>
+          <div class="rtt-track"><div class="rtt-bar v" style="width:67%"></div></div>
+          <div class="rtt-val">2 RTT</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTP/3（QUIC 首次）<small>TLS 1.3 内置，传输与加密一起握手</small></div>
+          <div class="rtt-track"><div class="rtt-bar g" style="width:33%"></div></div>
+          <div class="rtt-val">1 RTT</div>
+        </div>
+        <div class="rtt-row">
+          <div class="rtt-label">HTTP/3（0-RTT 恢复）<small>复用上次会话密钥</small></div>
+          <div class="rtt-track"><div class="rtt-bar g" style="width:4%"></div></div>
+          <div class="rtt-val">0 RTT</div>
+        </div>
+      </div>
+      <p class="muted" style="font-size:.85rem">说明：这里统计的只是<b>握手</b>开销，不含 DNS 解析，也不含"发出请求、等待服务器处理并返回第一个字节"的那一次往返。所以严格说，用户真正看到首字节，还要在握手之外再加约 1 个 RTT。但这个"握手账本"已经足以解释：为什么每省一个 RTT，首屏就能快几十到几百毫秒。</p>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">读图</span>3 个报文 ≠ 3 个 RTT</div>
+        <p>
+          三次握手只有<b>一个完整往返</b>：SYN 去、SYN-ACK 回；客户端收到 SYN-ACK 后就能发送，第三个 ACK 还可以和 HTTP 请求合并，所以按"客户端可开始发送"计是 1 个 RTT。
+          如果严格按"服务器收到最后一个 ACK"计，则是 1.5 个 RTT —— 多出来的半个 RTT 正好与请求的去程重叠，不再单独计费。
+        </p>
+      </div>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">小结</span>带着这三个结论往下读</div>
+        <p>① HTTP 的性能瓶颈，很多时候不在服务器算得快不快，而在<b>要等多少个来回</b>；② TCP 保证了可靠有序，代价是<b>一个包丢了全体等待</b>；③ 想同时要"可靠"和"互不阻塞"，要么在应用层绕开 TCP 的按序交付，要么<b>换一个传输层</b>。HTTP/2 选了前者（多流复用），HTTP/3 选了后者（QUIC）。</p>
+      </div>
+    </section>
+
+<!-- ====================== HTTP/0.9 ====================== -->
+    <section class="section" id="http09">
+      <div class="ver reveal" data-ghost="0.9" style="--vc:#64748b;--vcs:#f1f5f9;--vcl:#dbe3ec">
+        <div class="ver-top">
+          <div class="ver-badge">0.9</div>
+          <h2 class="ver-title">HTTP/0.9：一行请求，一个文件<small>The One-Line Protocol · 1991 · 没有正式 RFC，后来被 RFC 1945 追认为 "HTTP/0.9"</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">1991</span>
+            <span class="pill">GET only</span>
+            <span class="pill">HTML only</span>
+            <span class="pill">无头部</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>它能做的全部事情，就是"我要这个路径的文件"，然后服务器把 HTML 吐出来，关掉连接。没有头部、没有状态码、没有错误页。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">2.1</span>它诞生时，要解决的其实不是"网页性能"</h3>
+      </div>
+      <p>
+        1989 年，Tim Berners-Lee 在 CERN 写下一份提案：全世界成千上万的物理学家、实验室、大学各自有不同格式的文档，能不能用一种统一的方式互相引用、互相查看？这就是万维网（WWW）的起点。
+      </p>
+      <p>
+        在此之前，互联网上已经有 FTP（传文件）、Gopher（菜单式检索）、邮件列表，但它们各管一段，<b>没有一个"文档之间可以互相跳转"的通用协议</b>。超文本（Hypertext）的概念早就有了，缺的是把它搬到互联网上的那层薄薄的约定。
+      </p>
+      <p>
+        1991 年，第一个 Web 服务器和浏览器跑起来时，HTTP/0.9 的协议简单到可以写在一张便签上：
+      </p>
+      <pre class="reveal"><span class="cap">HTTP/0.9 · 全部协议内容</span><span class="c"># 客户端（就这一行）</span>
+<span class="m">GET</span> /hypertext/WWW/TheProject.html
+
+<span class="c"># 服务端（直接返回 HTML 字节，然后关闭连接）</span>
+&lt;HTML&gt;
+&lt;HEAD&gt;&lt;TITLE&gt;The WWW project&lt;/TITLE&gt;&lt;/HEAD&gt;
+&lt;BODY&gt;...&lt;/BODY&gt;
+&lt;/HTML&gt;</pre>
+      <p>没有版本号，没有 <code>Host</code>，没有 <code>Content-Type</code>，没有状态码，也没有"文件不存在"这个概念 —— 找不到时，服务器返回一段 HTML 文字说明，浏览器照样当网页渲染。</p>
+
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">✓</span>它当时真正解决的问题</h4>
+          <p>用<b>极低的实现成本</b>，让任何一台能跑 TCP 的机器都能成为"文档服务器"：一个路径对应一个文件，取走即可。它第一次让"点击链接跳到另一台机器的文档"成为通用能力，而不是某个厂商的私有功能。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">✓</span>它顺带定下的三条基因</h4>
+          <p><b>请求-响应模型</b>（客户端问、服务器答）、<b>无状态</b>（服务器不记得你是谁）、<b>基于文本的简单协议</b>（人可读、易实现）。这三条一直活到了 HTTP/3。</p>
+        </div>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>只会说一句话的图书管理员</div>
+        <p>
+          你走进图书馆，对管理员说："把第三排那本书拿给我。" 他二话不说，直接把书的内容念给你听，念完就关门下班。
+          <b>他不会告诉你书名、作者、页码，也不会告诉你"这本书不存在"</b>（他只会念一段"没找到"的说明）；
+          你更不能说"帮我在这本书上写一行字"（没有 POST），也不能说"我只要第 50 到 100 页"（没有 Range）。
+          这套流程能用，但只够"看"，不够"用"。
+        </p>
+      </div>
+
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">瓶颈</span>为什么它很快就撑不住了</div>
+        <p>
+          ① <b>没有元数据</b>：服务器只能返回 HTML，图片、压缩包、CSS 都无法表达"我是什么类型"；<br>
+          ② <b>没有状态码</b>：客户端无法用程序判断成功、失败、重定向，只能靠解析 HTML 文本猜；<br>
+          ③ <b>没有缓存</b>：每次都全量重取，哪怕文件没变；<br>
+          ④ <b>没有表单</b>：只能读，不能写，用户无法提交数据；<br>
+          ⑤ <b>没有 Host</b>：一个 IP 只能挂一个站点，服务器资源被浪费；<br>
+          ⑥ <b>每次请求一条连接</b>：取 10 个文件就握 10 次手。
+        </p>
+      </div>
+
+      <h3><span class="num">2.2</span>一个容易被忽略的历史细节：标准是"追认"出来的</h3>
+      <p>
+        1991 到 1995 年之间，HTTP/0.9 并没有一个正式规范。浏览器厂商为了支持图片、表单、缓存，各自在报文里"私自"加头部字段。等到 1996 年 RFC 1945 发布时，它做的主要事情不是"发明 HTTP/1.0"，而是<b>把业界已经跑了几年的事实标准写成文档</b>。
+      </p>
+      <p>
+        这也解释了 HTTP 的演进风格：<b>先有实现，后有标准</b>。SPDY 变成 HTTP/2、Google QUIC 变成 IETF QUIC，走的都是同一条路 —— 先在真实网络里验证，再回炉标准化。
+      </p>
+    </section>
+
+    <!-- ====================== HTTP/1.0 ====================== -->
+    <section class="section" id="http10">
+      <div class="ver reveal" data-ghost="1.0" style="--vc:#2563eb;--vcs:#eff6ff;--vcl:#dbeafe">
+        <div class="ver-top">
+          <div class="ver-badge">1.0</div>
+          <h2 class="ver-title">HTTP/1.0：给报文装上"信封"<small>RFC 1945 · 1996 年 5 月 · Informational（事实标准的书面化）</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">1996-05</span>
+            <span class="pill">RFC 1945</span>
+            <span class="pill">头部 + 状态码</span>
+            <span class="pill">默认短连接</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>它给 HTTP 加上了完整的"信封"——头部、状态码、内容类型、缓存字段。网页从此可以图文混排、可以提交表单；代价是每个请求都要重新建立一条连接。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">3.1</span>浏览器大战，把 Web 从"看文档"变成了"用应用"</h3>
+      </div>
+      <p>
+        1993 年 Mosaic 浏览器让图片和网页走进了普通人的电脑，1994 年 Netscape 成立，随后是席卷整个 90 年代的浏览器大战。
+        网页不再是纯文本：<b>图文混排、表单登录、搜索框、购物车</b>开始出现，服务器也不再只有一台 —— 代理服务器、缓存服务器、CDN 的雏形都在这段时间冒出来。
+      </p>
+      <p>
+        这些需求，HTTP/0.9 一个都接不住。于是 1996 年 5 月，RFC 1945 发布，把"事实上的 1.0"写成了规范。
+        注意它的状态是 <b>Informational</b>（信息性），不是正式标准 —— 它更像一份"业界现状说明书"。
+      </p>
+
+      <div class="section-head reveal">
+        <div class="kicker">Mechanism · 核心机制</div>
+        <h3 style="margin-top:0"><span class="num">3.2</span>它带进来的六件新武器</h3>
+      </div>
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">①</span>请求头 / 响应头</h4>
+          <p>报文从此分两层：起始行 + 头部字段 + 空行 + 正文。扩展性的大门被打开 —— 以后几乎所有新能力都是"加一个头"。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">②</span>状态码</h4>
+          <p><code>200 OK</code>、<code>404 Not Found</code>、<code>500 Internal Server Error</code>……客户端终于能用程序判断结果，而不是解析 HTML 猜。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">③</span>内容类型与长度</h4>
+          <p><code>Content-Type</code> 告诉浏览器"这是 HTML 还是 GIF"；<code>Content-Length</code> 让客户端知道要读多少字节、何时读完。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">④</span>POST 与表单</h4>
+          <p>HTTP 从只读变成可写。配合 <code>Content-Length</code>，服务器第一次能可靠地接收一段请求体（登录、搜索、下单）。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑤</span>最朴素的缓存</h4>
+          <p><code>Expires</code> 给资源一个过期时间，<code>Last-Modified</code> + <code>If-Modified-Since</code> 让客户端可以问"变了吗"，没变就回 <code>304</code>，省下正文。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑥</span>重定向、认证、代理</h4>
+          <p><code>3xx</code> + <code>Location</code> 支持跳转；<code>Authorization</code> / <code>WWW-Authenticate</code> 支持基础认证；代理服务器开始进入链路。</p>
+        </div>
+      </div>
+
+      <pre class="reveal"><span class="cap">HTTP/1.0 · 一次真实的请求与响应</span><span class="c"># 请求</span>
+<span class="m">GET</span> /index.html <span class="h">HTTP/1.0</span>
+<span class="h">User-Agent</span>: <span class="v">Mozilla/2.0 (Netscape)</span>
+<span class="h">Accept</span>: <span class="v">text/html, image/gif</span>
+<span class="h">If-Modified-Since</span>: <span class="v">Tue, 01 Oct 1996 12:00:00 GMT</span>
+<span class="h">Connection</span>: <span class="v">keep-alive</span>   <span class="c"># 注意：这是厂商扩展，不在 RFC 1945 里</span>
+
+<span class="c"># 响应</span>
+<span class="h">HTTP/1.0</span> <span class="v">200 OK</span>
+<span class="h">Date</span>: <span class="v">Wed, 02 Oct 1996 08:30:00 GMT</span>
+<span class="h">Server</span>: <span class="v">NCSA/1.5</span>
+<span class="h">Content-Type</span>: <span class="v">text/html</span>
+<span class="h">Content-Length</span>: <span class="v">1240</span>
+<span class="h">Last-Modified</span>: <span class="v">Mon, 30 Sep 1996 09:00:00 GMT</span>
+<span class="h">Expires</span>: <span class="v">Thu, 03 Oct 1996 08:30:00 GMT</span>
+
+<span class="g">&lt;html&gt;...&lt;/html&gt;</span></pre>
+
+      <div class="section-head reveal">
+        <div class="kicker">Diff · 版本对比</div>
+        <h3 style="margin-top:0"><span class="num">3.3</span>它补上了 0.9 的哪些窟窿</h3>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:29%">HTTP/0.9 的缺陷</th><th style="width:36%">HTTP/1.0 的解法</th><th>影响</th></tr></thead>
+          <tbody>
+            <tr><td>无法表达内容类型，只能传 HTML</td><td><code>Content-Type</code> + <code>Content-Encoding</code></td><td>图片、CSS、压缩包、多语言文本终于能上 Web</td></tr>
+            <tr><td>没有状态码，成败靠猜</td><td>三位数字状态码 + 原因短语</td><td>客户端、代理、监控都能用程序处理结果</td></tr>
+            <tr><td>不能提交数据</td><td><code>POST</code> + <code>Content-Length</code></td><td>登录、搜索、下单成为可能，Web 从"读"变"用"</td></tr>
+            <tr><td>每次都全量重取</td><td><code>Expires</code>、<code>Last-Modified</code>、<code>If-Modified-Since</code>、<code>304</code></td><td>省带宽、省时间，缓存服务器兴起</td></tr>
+            <tr><td>无法跳转</td><td><code>301/302</code> + <code>Location</code></td><td>域名迁移、目录重命名不再断链</td></tr>
+            <tr><td>服务器不知道客户端是谁</td><td><code>User-Agent</code>、<code>Referer</code>、<code>Authorization</code></td><td>统计、鉴权、内容协商有了依据</td></tr>
+            <tr><td>一个 IP 只能挂一个站点</td><td><b>仍未解决</b>（没有 <code>Host</code> 头）</td><td>虚拟主机只能靠多 IP，成本高</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>从"口头点菜"升级到"填单点菜"</div>
+        <p>
+          0.9 是你冲后厨喊一嗓子"来碗面"，厨师给你端一碗，是什么面、要不要辣、多少钱，全靠猜。
+          1.0 是终于有了<b>标准点菜单</b>：桌号（URL）、菜名（方法）、备注（头部）、忌口（Accept）、结账方式（状态码）。
+          唯一没改的是：<b>每点一道菜，你都得重新进店、重新排队、重新坐下</b>（短连接）。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Limitation · 遗留问题</div>
+        <h3 style="margin-top:0"><span class="num">3.4</span>四个很快暴露的新瓶颈</h3>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:24%">瓶颈</th><th style="width:38%">具体表现</th><th>后来被谁解决</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>默认短连接</strong></td>
+              <td>每个资源一次 TCP 三次握手（HTTPS 还要加 TLS 握手）。一个 30 张图的页面 ≈ 30+ 次握手，每次都从慢启动开始。</td>
+              <td>HTTP/1.1 默认持久连接</td>
+            </tr>
+            <tr>
+              <td><strong>没有 Host 头</strong></td>
+              <td>服务器无法从请求里知道用户想访问哪个域名，一台 IP 只能对应一个站点，虚拟主机只能靠堆 IP。</td>
+              <td>HTTP/1.1 强制 <code>Host</code></td>
+            </tr>
+            <tr>
+              <td><strong>没有 Range</strong></td>
+              <td>下载断在中途只能从头再来；视频不能拖动进度条；大文件无法多线程分段下载。</td>
+              <td>HTTP/1.1 <code>Range</code> / <code>206</code></td>
+            </tr>
+            <tr>
+              <td><strong>缓存太粗糙</strong></td>
+              <td>只有绝对时间 <code>Expires</code>，客户端时钟不准就失效；没有实体校验，无法判断"内容真的变了吗"。</td>
+              <td>HTTP/1.1 <code>Cache-Control</code>、<code>ETag</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">历史注脚</span>Keep-Alive 不是 1.0 的标准</div>
+        <p>
+          很多人以为 <code>Connection: keep-alive</code> 是 HTTP/1.0 的特性。严格说，它<b>不在 RFC 1945 里</b>，而是 Netscape 等厂商在 1.0 时代加上的非标准扩展，服务端和客户端都支持才能生效，且没有标准规定连接该保持多久。
+          正是这个"民间补丁"证明了持久连接的价值，HTTP/1.1 才把它收编为<b>默认行为</b>。
+        </p>
+      </div>
+
+      <p>
+        于是问题变成了：<b>能不能让一条连接连续服务多个请求？</b> 这就是 HTTP/1.1 要回答的第一个问题。
+      </p>
+    </section>
+
+<!-- ====================== HTTP/1.1 ====================== -->
+    <section class="section" id="http11">
+      <div class="ver reveal" data-ghost="1.1" style="--vc:#0891b2;--vcs:#ecfeff;--vcl:#cffafe">
+        <div class="ver-top">
+          <div class="ver-badge">1.1</div>
+          <h2 class="ver-title">HTTP/1.1：让连接"留下来加班"<small>RFC 2068（1997）→ RFC 2616（1999）→ RFC 7230-7235（2014）→ RFC 9110-9112（2022）</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">1997-01</span>
+            <span class="pill">持久连接</span>
+            <span class="pill">Host 必填</span>
+            <span class="pill">分块 / Range</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>它把"每条请求一条连接"改成"一条连接反复用"，顺手补上虚拟主机、断点续传、精细缓存和流式传输。它是历史上活得最久、也最被"优化技巧"包围的一版。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">4.1</span>Web 从"网页"变成了"应用"</h3>
+      </div>
+      <p>
+        1997 年前后，Web 开始商业化：门户、电商、搜索引擎、Webmail 相继出现。一个页面从"一篇文档"变成"一篇文档 + 十几张图 + 多个样式和脚本"。
+        与此同时，代理服务器、缓存服务器、CDN、虚拟主机托管成为一门生意 —— 这些都要求协议能<b>复用连接、区分站点、支持分段与缓存</b>。
+      </p>
+      <p>
+        HTTP/1.1 就是在这样的压力下发布的。它不是一次推倒重来，而是把 1.0 时代的所有"民间补丁"（Keep-Alive、Host、Range、分块）收编、规范化，并补上缓存与内容协商的短板。
+      </p>
+
+      <div class="section-head reveal">
+        <div class="kicker">Mechanism · 核心机制</div>
+        <h3 style="margin-top:0"><span class="num">4.2</span>八项关键改进，每一项都对应一个具体痛点</h3>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:20px 0 2px">① 持久连接（Persistent Connection）：别走，接着办</h4>
+      <p>HTTP/1.1 规定连接<b>默认保持</b>，一个请求结束后不关闭，下一个请求继续用。想关掉要显式写 <code>Connection: close</code>。这一项直接省掉了绝大多数 TCP 握手和慢启动。</p>
+      <pre class="reveal"><span class="cap">同一条 TCP 连接上的三个请求</span><span class="c"># HTTP/1.0：3 次握手 + 3 次挥手</span>
+[TCP 握手] <span class="m">GET</span> /a.css   → 200 → [TCP 关闭]
+[TCP 握手] <span class="m">GET</span> /b.js    → 200 → [TCP 关闭]
+[TCP 握手] <span class="m">GET</span> /c.png   → 200 → [TCP 关闭]
+
+<span class="c"># HTTP/1.1：1 次握手，连接复用</span>
+[TCP 握手] <span class="m">GET</span> /a.css → 200
+           <span class="m">GET</span> /b.js  → 200
+           <span class="m">GET</span> /c.png → 200
+           <span class="h">Connection: close</span>  <span class="c"># 用完再关</span></pre>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">② 管道化（Pipelining）：一个美好的半成品</h4>
+      <p>
+        持久连接解决了"重复握手"，但请求仍然要<b>一问一答</b>：发一个、等一个、再发下一个。管道化允许客户端<b>连续发出多个请求，不用等响应</b>，理论上能把多个 RTT 压成一个。
+      </p>
+      <p>
+        但它有一个致命约束：<b>响应必须严格按照请求的顺序返回</b>。如果第一个请求很慢（比如一个动态查询），后面已经处理完的响应也只能排队等着发。这就是<b>应用层队头阻塞</b>。
+        再加上中间代理对管道化支持参差不齐、失败重试语义复杂，主流浏览器最终<b>默认关闭</b>了它。
+      </p>
+      <pre class="reveal"><span class="cap">管道化：请求可以并发，响应必须排队</span>客户端  ──▶ <span class="m">GET</span> /slow   ──▶ <span class="m">GET</span> /fast1  ──▶ <span class="m">GET</span> /fast2
+服务端  ◀── 200 /slow（慢，2s）  ◀── 200 /fast1（已就绪，但不能先发）  ◀── 200 /fast2
+                              <span class="r">↑ 后面的响应被第一个请求堵住</span></pre>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">③ Host 头：一栋楼终于有了门牌号</h4>
+      <p>
+        <code>Host</code> 在 1.1 中是<b>必填</b>的。它让同一个 IP、同一个端口可以托管多个域名：服务器看 <code>Host</code> 决定返回哪个站点。这就是<b>虚拟主机</b>，也是后来 TLS 的 SNI 的思路来源。没有它，CDN 和共享托管的经济模型根本立不住。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">④ 分块传输（Chunked）：不知道多长，也能边算边发</h4>
+      <p>
+        1.0 里服务器必须先算出 <code>Content-Length</code> 才能发响应。但动态页面、大文件流、服务端渲染往往"算完才知道多长"。
+        1.1 的 <code>Transfer-Encoding: chunked</code> 把正文切成一块块，每块前面标长度，最后用长度为 0 的块结束。服务器可以<b>边生成边发送</b>，首字节时间大幅提前。
+      </p>
+      <pre class="reveal"><span class="cap">Chunked 报文</span><span class="h">HTTP/1.1</span> <span class="v">200 OK</span>
+<span class="h">Transfer-Encoding</span>: <span class="v">chunked</span>
+
+<span class="v">1a</span>          <span class="c"># 十六进制长度 26</span>
+&lt;html&gt;&lt;head&gt;...     <span class="c"># 26 字节</span>
+<span class="v">10</span>
+&lt;body&gt;hello...    <span class="c"># 16 字节</span>
+<span class="v">0</span>            <span class="c"># 结束</span>
+</pre>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">为什么</span>不知道长度，为什么就不能复用连接？</div>
+        <p>
+          TCP 只提供字节流，不提供"一条消息到哪里结束"的边界。HTTP/1.0 要确定响应正文的结尾，只有两种办法：<b>看 <code>Content-Length</code></b>，或者<b>一直读到连接关闭</b>。
+          后者与 keep-alive 天然矛盾 —— 连接不能既"保持"又"关闭"；如果没有长度还硬要保持连接，客户端就会把<b>下一个响应的状态行</b>当成上一个响应的正文。
+        </p>
+        <p>
+          于是 1.0 的服务器面对"长度未知"的动态页面只有两条路：把整页缓冲完、算出长度再发（首字节被推迟、内存被占用），或者发完就关连接（失去复用）。
+          <code>chunked</code> 提供了第三种：每块自带长度，用一个长度为 0 的块显式收尾，既能流式发送，又能保持连接，还能在缺少结束块时发现响应被截断。
+        </p>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">⑤ Range 请求：断点续传与视频拖拽</h4>
+      <p>
+        客户端用 <code>Range: bytes=0-1023</code> 只要一段，服务器回 <code>206 Partial Content</code> 和 <code>Content-Range</code>。
+        下载器可以多线程分段拉取，浏览器可以只缓冲视频当前播放的位置，断网后也能从断点继续。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">⑥ 缓存精细化：从"猜时间"到"验指纹"</h4>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:26%">机制</th><th>作用</th></tr></thead>
+          <tbody>
+            <tr><td><code>Cache-Control</code></td><td>取代粗糙的 <code>Expires</code>，支持 <code>max-age</code>、<code>no-cache</code>、<code>no-store</code>、<code>private</code>、<code>public</code>、<code>s-maxage</code>、<code>must-revalidate</code> 等，能区分浏览器缓存与共享缓存。</td></tr>
+            <tr><td><code>ETag</code> / <code>If-None-Match</code></td><td>给资源一个"内容指纹"。过期后客户端带着指纹去问，没变就回 <code>304 Not Modified</code>，只传头部不传正文。</td></tr>
+            <tr><td><code>Last-Modified</code> / <code>If-Modified-Since</code></td><td>用修改时间做弱校验，精度只到秒，适合静态文件。</td></tr>
+            <tr><td><code>Vary</code></td><td>告诉缓存"同一个 URL 因某些请求头不同而不同"（如 <code>Accept-Encoding</code>），避免把 gzip 版本发给不支持的客户端。</td></tr>
+            <tr><td><code>stale-while-revalidate</code></td><td>（后来补充）先给旧内容，同时后台刷新，兼顾速度与新鲜度。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">⑦ 内容协商与压缩</h4>
+      <p>
+        <code>Accept</code>、<code>Accept-Encoding</code>、<code>Accept-Language</code> 让客户端声明"我能吃什么"；服务器据此返回 HTML 还是 JSON、gzip 还是 br、中文还是英文。
+        配合 <code>Content-Encoding: gzip</code>，文本资源体积通常能压到原来的 1/3 左右 —— 这是 1.1 时代性价比最高的优化之一。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">⑧ 100-continue、Upgrade 与更多方法</h4>
+      <p>
+        <code>Expect: 100-continue</code> 让客户端先问"你要不要这个大请求体"，服务器说 <code>100 Continue</code> 再发，避免白传几百 MB 后被拒；
+        <code>Upgrade</code> 是后来 WebSocket 握手的基础；
+        <code>PUT</code>、<code>DELETE</code>、<code>OPTIONS</code>、<code>TRACE</code>、<code>CONNECT</code> 让 HTTP 更像一个完整的资源操作协议。
+      </p>
+
+      <div class="section-head reveal">
+        <div class="kicker">Diff · 版本对比</div>
+        <h3 style="margin-top:0"><span class="num">4.3</span>它补上了 1.0 的哪些窟窿</h3>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:27%">HTTP/1.0 的缺陷</th><th style="width:36%">HTTP/1.1 的解法</th><th>结果</th></tr></thead>
+          <tbody>
+            <tr><td>每个请求重新握手</td><td>持久连接默认开启</td><td>省掉大量 TCP 握手与慢启动，页面加载显著变快</td></tr>
+            <tr><td>一问一答，RTT 叠加</td><td>管道化（但响应仍须按序）</td><td>理论上有收益，实际因队头阻塞与兼容性基本废弃</td></tr>
+            <tr><td>无法区分虚拟主机</td><td><code>Host</code> 头强制必填</td><td>一台服务器托管成千上万个域名，CDN/共享托管成为可能</td></tr>
+            <tr><td>开启 keep-alive 时必须先知道正文长度</td><td><code>Transfer-Encoding: chunked</code></td><td>动态页面可流式输出，首字节更早到达</td></tr>
+            <tr><td>不能断点续传</td><td><code>Range</code> / <code>206</code></td><td>多线程下载、视频拖拽、断网续传</td></tr>
+            <tr><td>缓存只有绝对时间</td><td><code>Cache-Control</code> + <code>ETag</code> + <code>304</code></td><td>缓存命中率、带宽利用率大幅提升</td></tr>
+            <tr><td>没有压缩协商</td><td><code>Accept-Encoding</code> + <code>Content-Encoding</code></td><td>文本资源体积显著下降</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>一张桌子，一个传菜口</div>
+        <p>
+          1.0 是每点一道菜都要重新进店、重新排队、重新占座。1.1 是<b>给你一张桌子，吃完一道接着点下一道</b>（持久连接），还允许你一口气把三道菜都写上（管道化）。
+          但后厨只有<b>一个传菜口</b>，而且规定"必须按点单顺序出菜"：第一道佛跳墙要炖两小时，后面早就做好的拍黄瓜也只能在窗口后面等着。
+          你只好<b>多开几张桌子</b>（浏览器对同一域名并发 6 条连接），甚至<b>把菜单拆到不同餐厅</b>（域名分片）来绕开这个限制。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Limitation · 遗留问题</div>
+        <h3 style="margin-top:0"><span class="num">4.4</span>为什么 1.1 最终也被"优化到头"了</h3>
+      </div>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">🚧</span>应用层队头阻塞仍在</h4>
+          <p>管道化要求响应按序，浏览器干脆不用它，退化成"一条连接同时只有一个在途请求"。并发只能靠多开连接。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🔌</span>并发靠"堆连接"</h4>
+          <p>浏览器对同一域名通常开 6 条左右 TCP 连接。连接一多：握手变多、拥塞控制彼此竞争、服务器内存压力大、公平性差。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">📦</span>头部重复且不压缩</h4>
+          <p>每个请求都要重复携带 Cookie、User-Agent、Accept 等几百字节到几 KB 的头部，正文再小也躲不开这笔"固定税"。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🧩</span>催生了一堆"反模式"</h4>
+          <p>域名分片、雪碧图、JS/CSS 合并、Base64 内联图片、1×1 像素…… 全是为了绕开 1.1 的连接模型。它们在 HTTP/2 时代大多变成了负担。</p>
+        </div>
+      </div>
+
+      <p>
+        至此，HTTP/1.1 已经"补丁摞补丁"。业界开始意识到：<b>不改传输模型，只加特性，已经到极限了。</b>
+        下一步，需要一次结构性的重构 —— 而它率先由 Google 的一个实验项目给出答案。
+      </p>
+    </section>
+
+    <!-- ====================== SPDY ====================== -->
+    <section class="section" id="spdy">
+      <div class="ver reveal" data-ghost="SPDY" style="--vc:#475569;--vcs:#f8fafc;--vcl:#e2e8f0">
+        <div class="ver-top">
+          <div class="ver-badge" style="font-size:.92rem">SPDY</div>
+          <h2 class="ver-title">SPDY：没成为标准的"概念车"<small>Google · 2009 年公布，2010 年进 Chrome · 2015 年被 HTTP/2 取代，2016 年正式移除</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">2009-11</span>
+            <span class="pill">实验协议</span>
+            <span class="pill">HTTP/2 蓝本</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>它没有 RFC，也不该出现在"HTTP 版本"列表里；但 HTTP/2 的每一个核心机制，几乎都能在它身上找到原型。理解 SPDY，就理解了 HTTP/2 为什么长这样。</p>
+      </div>
+
+      <p>
+        2009 年，Google 在 Chrome 里启动了一个实验：既然 HTTP/1.1 的连接模型已经救不回来了，能不能在 TLS 之上重新设计一层"会话协议"，把多路复用、头部压缩、优先级、服务器推送一次性做进去？
+      </p>
+
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">①</span>多路复用</h4>
+          <p>一条连接上并发多条"流"，每条流有自己的 ID，互不等待。这是对 1.1 应用层队头阻塞的正面回答。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">②</span>二进制分帧</h4>
+          <p>不再用文本行传输，改成固定格式的二进制帧。解析更快、边界更清晰、扩展更容易。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">③</span>头部压缩</h4>
+          <p>用一张共享字典压缩重复的头部。HTTP/2 的 HPACK 就是它的进化版。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">④</span>请求优先级</h4>
+          <p>让 CSS/JS 这类关键资源优先于图片，而不是靠浏览器猜。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑤</span>服务器推送</h4>
+          <p>服务器可以在客户端要 HTML 时，主动把关联的 CSS/JS 推过去，省掉"解析 HTML 再发现资源"的往返。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑥</span>强制 TLS</h4>
+          <p>SPDY 只跑在加密连接上。这个选择后来也影响了 HTTP/2 的部署形态。</p>
+        </div>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>车展上的概念车</div>
+        <p>
+          SPDY 是一辆只在 Google 自家车展（Chrome + Google 服务器）上跑的概念车：造型激进、性能亮眼，但不适合直接量产 ——
+          因为它只有 Chrome 支持，Firefox、IE、Safari 各有各的方案，生态分裂对 Web 是灾难。
+          于是 IETF 把它开进标准委员会"回炉"，去掉争议设计、补齐互操作细节，最终量产版就是 <b>HTTP/2</b>。
+        </p>
+      </div>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">结局</span>为什么 SPDY 消失了</div>
+        <p>
+          2015 年 HTTP/2 发布后，Chrome 宣布弃用 SPDY，2016 年正式移除。这不是失败，而是<b>使命完成</b>：
+          它验证的每一个假设（单连接多路复用、二进制分帧、头部压缩）都被 HTTP/2 继承，而它没解决的那个问题（TCP 层队头阻塞）则留给了 QUIC。
+        </p>
+      </div>
+    </section>
+
+    <!-- ====================== HTTP/2 ====================== -->
+    <section class="section" id="http2">
+      <div class="ver reveal" data-ghost="2.0" style="--vc:#7c3aed;--vcs:#f5f3ff;--vcl:#ede9fe">
+        <div class="ver-top">
+          <div class="ver-badge">2.0</div>
+          <h2 class="ver-title">HTTP/2：一条连接，千条车道<small>RFC 7540 · 2015 年 5 月 · 2022 年被 RFC 9113 修订 · 头部压缩 HPACK（RFC 7541）</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">2015-05</span>
+            <span class="pill">RFC 7540</span>
+            <span class="pill">多路复用</span>
+            <span class="pill">二进制分帧</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>语义不变（还是 GET、状态码、头部那套），但传输方式彻底重写：一条 TCP 连接上跑成百上千条并发的流，头部用 HPACK 压缩，资源可以主动推送。它把 1.1 的应用层队头阻塞解决了，却把队头阻塞"下沉"到了 TCP 层。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">6.1</span>页面越来越重，1.1 的补丁已经贴满</h3>
+      </div>
+      <p>
+        2010 年代，移动互联网爆发：一个典型页面要加载上百个资源，网络从桌面宽带变成 3G/4G，RTT 更高、丢包更多。
+        1.1 时代的所有优化 —— 域名分片、资源合并、雪碧图 —— 本质上都是在<b>绕开"一条连接同时只能有一个请求"</b>这个根本限制，代价是缓存粒度变粗、构建复杂度上升。
+      </p>
+      <p>HTTP/2 的目标很明确：<b>把这些绕路全部取消，让协议本身支持高并发。</b></p>
+
+      <div class="section-head reveal">
+        <div class="kicker">Mechanism · 核心机制</div>
+        <h3 style="margin-top:0"><span class="num">6.2</span>五个必须理解的概念</h3>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:20px 0 2px">① 二进制分帧层：把"文本行"换成"标准集装箱"</h4>
+      <p>
+        HTTP/1.x 的报文是文本，靠换行符分隔，解析要处理各种空白、大小写、折行，边界模糊。
+        HTTP/2 在应用层和传输层之间插入了一个<b>二进制分帧层</b>：所有信息都被切成统一格式的帧（Frame），每个帧有一个 9 字节的头部。
+      </p>
+      <pre class="reveal"><span class="cap">HTTP/2 帧头结构（9 字节）</span>+--------------------------------------------------------+
+| Length (24 bit)  |  Type (8)  |  Flags (8)              |
++--------------------------------------------------------+
+| R (1) | Stream Identifier (31 bit)                      |
++--------------------------------------------------------+
+| Frame Payload (0 ~ 16 MB)                               |
++--------------------------------------------------------+
+
+<span class="c"># 常见帧类型</span>
+<span class="h">HEADERS</span>       请求/响应头（经 HPACK 压缩）
+<span class="h">DATA</span>          正文
+<span class="h">SETTINGS</span>      连接级参数协商
+<span class="h">WINDOW_UPDATE</span> 流量控制窗口调整
+<span class="h">RST_STREAM</span>    异常终止某条流，不影响其他流
+<span class="h">PING</span> / <span class="h">GOAWAY</span>   心跳 / 优雅关闭连接
+<span class="h">PUSH_PROMISE</span>  服务器推送预告</pre>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">② 流、消息、帧：三层抽象</h4>
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">F</span>帧（Frame）</h4>
+          <p>最小传输单位，带 <code>Stream ID</code>。同一时刻，不同流的帧可以交错发送。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">M</span>消息（Message）</h4>
+          <p>一次请求或响应，由若干帧组成（HEADERS + 若干 DATA）。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">S</span>流（Stream）</h4>
+          <p>一条逻辑上的双向通道，有独立 ID、独立流量窗口、独立生命周期。客户端发起的流 ID 为奇数。</p>
+        </div>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">③ 多路复用：一条连接，真正并行</h4>
+      <p>
+        这是 HTTP/2 最核心的变革。一条 TCP 连接上可以同时存在多条流，每个请求/响应被拆成帧，<b>帧与帧之间可以交错</b>。
+        哪条流先准备好数据，就先把它的帧发出去，不需要等前面的响应。
+      </p>
+      <pre class="reveal"><span class="cap">同一条连接上的帧交错（示意）</span><span class="c"># HTTP/1.1：必须按序</span>
+conn1: [==== /a.css ====][==== /b.js ====][==== /c.png ====]
+
+<span class="c"># HTTP/2：帧级交错，互不等待</span>
+conn1: [a:H][b:H][c:H][a:D][b:D][a:D][c:D][b:D][a:D]...
+        <span class="c">↑ 三条流同时在跑，哪个有数据发哪个</span></pre>
+      <p>好处是显而易见的：一次握手、一个拥塞控制窗口、一套连接状态，却承载了原本需要 6 条连接才能达到的并发度。</p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">④ HPACK：给头部"记账"，重复的东西只发编号</h4>
+      <p>
+        HTTP/1.1 的每个请求都要重复发送 Cookie、User-Agent、Accept 等头部，一个页面 100 个请求就是 100 份。HTTP/2 用 HPACK 做三件事：
+      </p>
+      <div class="grid c3 reveal">
+        <div class="card">
+          <h4><span class="ico">1</span>静态表</h4>
+          <p>61 个常见头部名/值预定义成编号（如 <code>:method: GET</code>），只发一个整数。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">2</span>动态表</h4>
+          <p>双方维护同一份"最近出现过的头部"列表，第二次出现只发索引，不再发原文。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">3</span>哈夫曼编码</h4>
+          <p>对首次出现的字符串按频率做变长编码，常见字符更短。头部体积常能降一个数量级。</p>
+        </div>
+      </div>
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">代价</span>HPACK 依赖"按序处理"</div>
+        <p>
+          动态表是<b>有状态</b>的：双方必须按相同顺序更新它，否则索引会错位。这要求头部帧<b>按序到达、按序解码</b>。
+          在 TCP 上这不是问题（TCP 本来就有序），但到了 UDP 上就成了新麻烦 —— 这也是 HTTP/3 必须把 HPACK 换成 QPACK 的原因。
+        </p>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">⑤ 优先级、流量控制与服务器推送</h4>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">⚖</span>优先级</h4>
+          <p>客户端可以声明流之间的依赖关系与权重（1~256），让关键资源先走。但各家实现差异很大，效果不佳，后来被 RFC 9218 的"可扩展优先级"方案取代。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🪟</span>流量控制</h4>
+          <p>连接级和流级各有一套窗口，接收方用 <code>WINDOW_UPDATE</code> 告知还能收多少。防止某条大流把其他流饿死。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">📤</span>服务器推送</h4>
+          <p>服务器可以主动推 <code>PUSH_PROMISE</code> + 资源，省掉"客户端解析 HTML 才发现 CSS"的往返。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🔐</span>TLS 与 ALPN</h4>
+          <p>浏览器只支持 TLS 上的 h2（通过 ALPN 协商）。明文版 h2c 需要 Upgrade 或先验知识，实际很少用。</p>
+        </div>
+      </div>
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">现实</span>服务器推送为什么基本凉了</div>
+        <p>
+          推送的资源客户端可能已经缓存、可能根本不需要，服务器却无从得知，容易造成带宽浪费；推送还和缓存、优先级、代理产生复杂交互。
+          Chrome 在 2022 年（106 版）移除了对 HTTP/2 服务器推送的支持，HTTP/3 则干脆没有这个特性。
+          今天更受青睐的替代品是 <code>103 Early Hints</code>：只提前告诉客户端"你可能需要这些资源"，让客户端自己决定要不要。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Diff · 版本对比</div>
+        <h3 style="margin-top:0"><span class="num">6.3</span>它补上了 1.1 的哪些窟窿</h3>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:27%">HTTP/1.1 的缺陷</th><th style="width:38%">HTTP/2 的解法</th><th>效果</th></tr></thead>
+          <tbody>
+            <tr><td>一条连接同时只能一个请求（管道化不可用）</td><td>流级多路复用，帧可交错</td><td>应用层队头阻塞消除，单连接即可高并发</td></tr>
+            <tr><td>需要开 6 条连接堆并发</td><td>一条连接承载所有流</td><td>握手减少、拥塞窗口统一、服务器压力下降</td></tr>
+            <tr><td>头部文本重复传输、不压缩</td><td>HPACK 静态表 + 动态表 + 哈夫曼</td><td>头部开销大幅下降，小请求受益最明显</td></tr>
+            <tr><td>文本协议解析歧义多</td><td>二进制分帧，边界清晰</td><td>解析更高效、更安全、更易扩展</td></tr>
+            <tr><td>资源发现靠解析 HTML</td><td>服务器推送（已被边缘化）</td><td>理论上省一个往返，实践中效果不佳</td></tr>
+            <tr><td>关键资源无法声明优先级</td><td>依赖树 + 权重</td><td>理念先进，但实现分歧大，后被 RFC 9218 取代</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>从单车道到多车道高速 —— 但只有一条隧道</div>
+        <p>
+          1.1 是一条单车道公路，一次只能过一辆车，想多运货只能<b>多修几条路</b>（多开连接），路口堵成一团。
+          HTTP/2 把它改成了<b>多车道高速</b>：所有车（流）在同一条路上并行，谁先准备好谁先走，还统一了收费站的票据格式（HPACK）。
+          但这条路末端有一条<b>单洞隧道</b>（TCP 的有序字节流）：隧道里只要有一辆车抛锚（丢包），后面所有车道的车都得停下来等 ——
+          这就是 HTTP/2 在弱网下可能<b>比 1.1 还慢</b>的根本原因。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Limitation · 遗留问题</div>
+        <h3 style="margin-top:0"><span class="num">6.4</span>为什么 HTTP/2 还不够</h3>
+      </div>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">🚇</span>TCP 层队头阻塞</h4>
+          <p>一条连接承载所有流，一个 TCP 段丢失，内核就会阻塞后续所有段的交付，所有流一起卡住。丢包率越高，退化越严重。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🤝</span>握手仍然要两个往返</h4>
+          <p>TCP 三次握手 + TLS 1.3 握手，建立连接仍要 2 个 RTT，之后才能发请求。连接复用能缓解，但冷启动、跨域、移动网络切换时躲不掉。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">📡</span>连接绑死在 IP + 端口上</h4>
+          <p>手机从 WiFi 切到 4G，IP 变了，四元组失效，连接必须重建：重新握手、重新慢启动。用户感知就是"卡一下"。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🧱</span>中间设备让 TCP 难以进化</h4>
+          <p>防火墙、NAT、负载均衡对 TCP 头做各种假设，想改 TCP 几乎不可能。新特性只能挤在选项字段里，部署极其缓慢。</p>
+        </div>
+      </div>
+
+      <p>
+        这四个问题有一个共同的根源：<b>HTTP/2 再先进，也只是跑在 TCP 上的应用层协议，它改变不了 TCP 的交付语义。</b>
+        要根治，只能往下走一层 —— 换掉传输层。
+      </p>
+    </section>
+
+<!-- ====================== QUIC ====================== -->
+    <section class="section" id="quic">
+      <div class="ver reveal" data-ghost="QUIC" style="--vc:#0d9488;--vcs:#f0fdfa;--vcl:#ccfbf1">
+        <div class="ver-top">
+          <div class="ver-badge" style="font-size:.86rem">QUIC</div>
+          <h2 class="ver-title">QUIC：把可靠传输搬出操作系统<small>Google 2012 年实验 → IETF 2016 年接手 → RFC 9000 / 9001 / 9002（2021 年 5 月）</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">2021-05</span>
+            <span class="pill">UDP</span>
+            <span class="pill">TLS 1.3 内置</span>
+            <span class="pill">连接迁移</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>它不是 HTTP 的版本，而是 HTTP/3 脚下的新传输层。核心思路是：既然改不动内核里的 TCP，那就在用户态、用 UDP 重新实现一套"更好的 TCP"，顺便把 TLS 1.3 焊进去。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">7.1</span>TCP 改不动了，那就绕开它</h3>
+      </div>
+      <p>
+        HTTP/2 把队头阻塞"下沉"到了 TCP，但 TCP 本身几乎无法升级：它实现在操作系统内核里，全球几十亿台设备、无数防火墙/NAT/负载均衡设备都对它的头部字段做了硬编码假设。
+        想给 TCP 加个新特性，等操作系统普及要按"年"甚至"十年"算 —— 这种现象有个专门的名字：<b>协议僵化（Protocol Ossification）</b>。
+      </p>
+      <p>
+        2012 年，Google 开始实验 QUIC（最初叫 "Quick UDP Internet Connections"）：既然 UDP 几乎是唯一能自由穿透所有中间设备的传输层协议，那就在 UDP 之上、在用户态里，重新实现可靠传输、拥塞控制、加密和多路复用。
+        2016 年 IETF 接手重构，2021 年 5 月发布 RFC 9000（传输）、RFC 9001（TLS）、RFC 9002（丢包恢复）。
+      </p>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">为什么是 UDP</span>三个现实理由</div>
+        <p>
+          ① <b>可部署</b>：UDP 被几乎所有网络设备放行，改 QUIC 只需要升级两端应用，不用等内核和中间设备；<br>
+          ② <b>可迭代</b>：用户态代码跟着浏览器/服务器版本走，几周就能推新版本；<br>
+          ③ <b>可加密</b>：UDP 没有"必须明文"的历史包袱，QUIC 可以把几乎所有字段都加密，中间设备想插手也插不进去。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Mechanism · 核心机制</div>
+        <h3 style="margin-top:0"><span class="num">7.2</span>QUIC 到底新在哪</h3>
+      </div>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">①</span>流是流，连接是连接</h4>
+          <p>QUIC 在连接内定义了多条独立的<b>流</b>，每条流有自己的序号和流量控制。流之间<b>没有顺序依赖</b>：一条流丢包，只阻塞这一条，其他流照常交付。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">②</span>TLS 1.3 焊进握手</h4>
+          <p>传输握手和加密握手合并，首次连接 <b>1 RTT</b>，会话恢复可 <b>0-RTT</b>。而 TCP + TLS 1.3 至少要 2 RTT。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">③</span>连接 ID：连接不再绑定 IP</h4>
+          <p>TCP 用"源 IP + 源端口 + 目的 IP + 目的端口"标识连接，IP 一变就断。QUIC 用<b>连接 ID</b> 标识，手机从 WiFi 切 5G 时连接可以平滑迁移，不用重新握手。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">④</span>几乎全加密</h4>
+          <p>不仅载荷加密，大部分包头也做了保护。中间设备无法再根据明文字段做"特殊照顾"，从机制上防止协议再次僵化。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑤</span>更精细的丢包恢复</h4>
+          <p>包号单调递增、不复用，避免了 TCP 的"重传歧义"；ACK 可以携带更多信息，丢包检测更快、更准。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⑥</span>可插拔拥塞控制</h4>
+          <p>拥塞控制跑在用户态，CUBIC、BBR 等算法可以随应用更新，不必等操作系统升级。</p>
+        </div>
+      </div>
+
+      <pre class="reveal"><span class="cap">QUIC 的分层结构（HTTP/3 视角）</span><span class="h">HTTP/3</span>           请求、响应、头部（QPACK）
+   │
+<span class="v">QUIC</span>             流、连接、可靠传输、流量控制、加密
+   │
+<span class="m">UDP</span>              无连接数据报，8 字节头
+   │
+<span class="g">IP</span>               路由与寻址
+
+<span class="c"># QUIC 包内部（简化）</span>
+UDP 载荷
+ └─ QUIC 包头（部分加密 / 头部保护）
+     └─ CRYPTO 帧（TLS 1.3 握手）
+     └─ STREAM 帧（stream id = 4）→ HTTP/3 请求数据
+     └─ ACK 帧、WINDOW_UPDATE 帧……</pre>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>从"铁路"换成"公路网"</div>
+        <p>
+          TCP 像铁路：轨道由运营商（操作系统内核）铺设，想改线路得等十年，而且所有列车必须按时刻表排队，一列晚点全线晚点。
+          QUIC 像公路网：每辆车（流）有自己的导航和目的地，一辆车爆胎只影响它自己；换一条路（WiFi → 5G）也不用换车，因为车认的是<b>车牌（Connection ID）</b>而不是"第几条铁轨"。
+          代价是：公路的交通规则（可靠传输、拥塞控制）得由应用自己实现，复杂度从内核转移到了应用层。
+        </p>
+      </div>
+    </section>
+
+    <!-- ====================== HTTP/3 ====================== -->
+    <section class="section" id="http3">
+      <div class="ver reveal" data-ghost="3.0" style="--vc:#059669;--vcs:#ecfdf5;--vcl:#d1fae5">
+        <div class="ver-top">
+          <div class="ver-badge">3.0</div>
+          <h2 class="ver-title">HTTP/3：语义不变，换掉地基<small>RFC 9114 · 2022 年 6 月 · 头部压缩 QPACK（RFC 9204）· 默认跑在 QUIC + TLS 1.3 之上</small></h2>
+          <div class="ver-meta">
+            <span class="pill vc">2022-06</span>
+            <span class="pill">RFC 9114</span>
+            <span class="pill">QUIC</span>
+            <span class="pill">QPACK</span>
+          </div>
+        </div>
+        <p class="ver-oneline"><b>一句话：</b>请求方法、状态码、头部字段这些语义一个都没变；变的是"怎么送"—— 从 TCP 换成 QUIC。它解决了 HTTP/2 的 TCP 层队头阻塞，把握手压到 1 个 RTT，还让连接可以跟着人走。</p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Era · 时代背景</div>
+        <h3 style="margin-top:0"><span class="num">8.1</span>移动网络把 TCP 的短板放大了</h3>
+      </div>
+      <p>
+        到了 2020 年前后，大量流量来自手机：网络在 WiFi 和蜂窝之间频繁切换，丢包率远高于固网，RTT 波动大。
+        这些场景恰好踩中 TCP 的三个痛点：<b>丢包连坐、切换断连、握手太长</b>。HTTP/2 再好，也只能眼睁睁看着 TCP 把多路复用的优势吃掉。
+      </p>
+      <p>
+        HTTP/3 的思路因此非常克制：<b>不发明新的 HTTP 语义，只换传输层。</b> 对开发者来说，请求还是那个请求；对网络来说，一切都不一样了。
+      </p>
+
+      <div class="section-head reveal">
+        <div class="kicker">Mechanism · 核心机制</div>
+        <h3 style="margin-top:0"><span class="num">8.2</span>HTTP/3 的四个关键设计</h3>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:20px 0 2px">① 全面改用 QUIC：队头阻塞被"按流隔离"</h4>
+      <p>
+        HTTP/3 把每个请求/响应映射到一条 QUIC 流上。某个包丢了，只有包含该包的那条流需要等重传，<b>其他流继续交付</b>。
+        这是 HTTP/2 与 HTTP/3 最本质的区别，也是弱网下 HTTP/3 优势最明显的场景。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">② QPACK：为什么不能直接用 HPACK</h4>
+      <p>
+        HPACK 的动态表要求头部帧<b>严格按序</b>解码。QUIC 的流是乱序到达的，如果还按 HPACK 的规则来，一条流的头部丢了，整条连接上所有流的头部都得等 —— 队头阻塞又回来了。
+      </p>
+      <p>
+        QPACK 的做法是：把"会阻塞的引用"和"不会阻塞的字面量"分开，允许流<b>有限度地</b>等待动态表更新，同时提供机制让编码器避免制造长时间阻塞。它用一点压缩率，换回了流之间的独立性。
+      </p>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">③ 0-RTT 与连接迁移：把"重新开始"的成本降到最低</h4>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">⚡</span>0-RTT</h4>
+          <p>恢复会话时，客户端可以用上次的密钥<b>直接发请求</b>，不用等握手完成。代价是这些早期数据可能被重放，因此只应承载幂等、安全的请求。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">📶</span>连接迁移</h4>
+          <p>WiFi 切 5G、NAT 重新绑定端口，只要连接 ID 不变，QUIC 连接就能继续用，不需要重新握手、重新慢启动。对移动端体验提升明显。</p>
+        </div>
+      </div>
+
+      <h4 style="font-size:.95rem;margin:22px 0 2px">④ 发现机制：客户端怎么知道该用 h3</h4>
+      <p>
+        首次访问通常还是走 HTTP/1.1 或 HTTP/2，服务器通过响应头 <code>Alt-Svc: h3=":443"</code> 告诉客户端"我也支持 HTTP/3，下次可以试试"；或者通过 HTTPS 类型的 DNS 记录（HTTPS RR）提前声明。
+        客户端缓存这个信息后，后续连接就直接走 QUIC。也就是说，<b>HTTP/3 的普及是"渐进升级"，不是"一刀切"</b>。
+      </p>
+
+      <div class="callout note reveal">
+        <div class="ct"><span class="badge">注意</span>HTTP/3 没有服务器推送</div>
+        <p>
+          RFC 9114 没有定义 <code>PUSH_PROMISE</code>。原因和 HTTP/2 推送的失败一脉相承：缓存不可控、带宽易浪费、实现复杂。
+          需要"提前告诉客户端要什么"时，现在更常用 <code>103 Early Hints</code>。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Diff · 版本对比</div>
+        <h3 style="margin-top:0"><span class="num">8.3</span>它补上了 HTTP/2 的哪些窟窿</h3>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:27%">HTTP/2 的缺陷</th><th style="width:38%">HTTP/3 的解法</th><th>效果</th></tr></thead>
+          <tbody>
+            <tr><td>TCP 层队头阻塞，丢一个包全部流等待</td><td>QUIC 流级独立交付</td><td>弱网、移动网络下收益最大，丢包不再"连坐"</td></tr>
+            <tr><td>TCP + TLS 首字节要 2 RTT</td><td>QUIC 内置 TLS 1.3，首次 1 RTT</td><td>首屏更快，尤其对短连接、跨地域访问</td></tr>
+            <tr><td>连接绑定 IP + 端口，切网就断</td><td>Connection ID + 连接迁移</td><td>移动端切换网络不断连、不重握手</td></tr>
+            <tr><td>HPACK 要求头部按序解码</td><td>QPACK，允许有限阻塞</td><td>头部压缩与流独立性可以共存</td></tr>
+            <tr><td>协议字段明文，易被中间设备固化</td><td>包头保护 + 全加密</td><td>提升隐私，延缓协议僵化</td></tr>
+            <tr><td>服务器推送效果不佳</td><td>移除推送，改用 103 / 预加载</td><td>减少无效传输，行为更可预测</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout analogy reveal">
+        <div class="ct"><span class="badge">比喻</span>同一套交通规则，换了一张路网</div>
+        <p>
+          HTTP/3 不是"更豪华的列车"，而是<b>把铁路整个换成了公路网</b>。你寄的货（请求）、填的单据（头部）、收货的签收（状态码）全都没变，
+          但运输方式变了：每辆车独立导航（流），爆胎不影响别人；车牌不变，换路不掉线（连接迁移）；出发前不用再等一整套发车流程（1-RTT / 0-RTT）。
+          唯一的麻烦是：有些小区不让货车进（UDP 被限速或阻断），这时候只能退回 HTTP/2。
+        </p>
+      </div>
+
+      <div class="section-head reveal">
+        <div class="kicker">Limitation · 遗留问题</div>
+        <h3 style="margin-top:0"><span class="num">8.4</span>HTTP/3 也不是银弹</h3>
+      </div>
+      <div class="grid c2 reveal">
+        <div class="card">
+          <h4><span class="ico">🚫</span>UDP 可能被限制</h4>
+          <p>部分企业网络、运营商会对 UDP 限速甚至阻断。客户端必须有回退到 HTTP/2 的能力，这意味着双栈维护成本。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🔥</span>CPU 开销更高</h4>
+          <p>用户态实现 + 全加密 + 更复杂的包处理，单核吞吐通常低于内核态 TCP。高并发服务器需要更仔细地调优。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">🔍</span>可观测性更难</h4>
+          <p>全加密让传统的抓包分析、中间设备审计失效，排障需要新的工具链（qlog、Key log 等）。</p>
+        </div>
+        <div class="card">
+          <h4><span class="ico">⏮</span>0-RTT 的重放风险</h4>
+          <p>0-RTT 数据可能被攻击者截获重放。服务器必须限制其适用范围，不能用于非幂等操作。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================== 全维度对比 ====================== -->
+    <section class="section" id="compare">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 09 · Comparison</div>
+        <h2>全维度对比：四代协议一张表</h2>
+        <p class="lede">把前面的内容压缩成一张表。建议先自己回忆每一行，再对照答案 —— 这比反复读正文有效得多。</p>
+      </div>
+      <div class="table-wrap reveal">
+        <table class="cmp">
+          <thead>
+            <tr>
+              <th style="width:15%">维度</th>
+              <th style="width:21%">HTTP/1.0</th>
+              <th style="width:22%">HTTP/1.1</th>
+              <th style="width:21%">HTTP/2</th>
+              <th style="width:21%">HTTP/3</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>标准化时间</strong></td><td>1996（RFC 1945）</td><td>1997（2068）/ 1999（2616）</td><td>2015（RFC 7540）</td><td>2022（RFC 9114）</td></tr>
+            <tr><td><strong>传输层</strong></td><td>TCP</td><td>TCP</td><td>TCP</td><td><b>QUIC over UDP</b></td></tr>
+            <tr><td><strong>连接模型</strong></td><td>默认短连接，一请求一连接</td><td>默认持久连接，可复用</td><td>单条 TCP 连接承载所有流</td><td>单条 QUIC 连接承载所有流</td></tr>
+            <tr><td><strong>并发单位</strong></td><td>连接</td><td>连接（管道化理论上可流水）</td><td>流（Stream）</td><td>流（Stream）</td></tr>
+            <tr><td><strong>应用层队头阻塞</strong></td><td class="no">严重（每请求串行）</td><td class="no">存在（管道化响应须按序）</td><td class="yes">已消除</td><td class="yes">已消除</td></tr>
+            <tr><td><strong>传输层队头阻塞</strong></td><td class="no">存在</td><td class="no">存在</td><td class="no">存在，且影响所有流</td><td class="yes">按流隔离，基本消除</td></tr>
+            <tr><td><strong>头部压缩</strong></td><td class="no">无</td><td class="no">无（明文重复）</td><td class="yes">HPACK</td><td class="yes">QPACK</td></tr>
+            <tr><td><strong>报文格式</strong></td><td>文本</td><td>文本</td><td>二进制分帧</td><td>二进制分帧（QUIC 帧）</td></tr>
+            <tr><td><strong>加密</strong></td><td>明文（HTTPS 可选）</td><td>明文（HTTPS 可选）</td><td>事实标准为 TLS + ALPN</td><td>强制 TLS 1.3</td></tr>
+            <tr><td><strong>握手 RTT（首次）</strong></td><td>1（明文）/ 3（TLS 1.2）</td><td>首次 1 / 之后 0</td><td>2（TCP + TLS 1.3）</td><td><b>1（首次）/ 0（恢复）</b></td></tr>
+            <tr><td><strong>服务器推送</strong></td><td class="no">无</td><td class="no">无</td><td class="part">有，但已被主流移除</td><td class="no">无</td></tr>
+            <tr><td><strong>连接迁移</strong></td><td class="no">不支持</td><td class="no">不支持</td><td class="no">不支持（绑定四元组）</td><td class="yes">支持（Connection ID）</td></tr>
+            <tr><td><strong>典型优化手段</strong></td><td>少用图片、合并资源</td><td>域名分片、雪碧图、合并、内联</td><td>取消分片、细粒度资源、优先级</td><td>0-RTT、连接迁移、Early Hints</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="stats reveal">
+        <div class="stat"><b>1 → 6+</b><span>1.1 页面并发所需的 TCP 连接数</span></div>
+        <div class="stat"><b>1</b><span>HTTP/2 承载全部流所需的连接数</span></div>
+        <div class="stat"><b>3 → 1</b><span>握手 RTT（TLS 1.2 → HTTP/3）</span></div>
+        <div class="stat"><b>0</b><span>HTTP/3 恢复会话的握手 RTT</span></div>
+      </div>
+    </section>
+
+    <!-- ====================== 三次队头阻塞 ====================== -->
+    <section class="section" id="hol">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 10 · Head-of-Line Blocking</div>
+        <h2>三次队头阻塞：整部演进史的反派</h2>
+        <p class="lede">
+          "队头阻塞"是理解 HTTP 演进最好的一把钥匙。它在三个不同的层次出现过，每一代协议都在解决上一层的那个，
+          然后暴露出下一层的那个。点击下面的标签，看三种场景的区别。
+        </p>
+      </div>
+
+      <div class="hol-demo reveal">
+        <div class="hol-tabs" role="tablist" aria-label="队头阻塞场景">
+          <button class="hol-tab on" data-tab="v11" role="tab" aria-selected="true">HTTP/1.1 · 应用层</button>
+          <button class="hol-tab" data-tab="v2" role="tab" aria-selected="false">HTTP/2 · TCP 层</button>
+          <button class="hol-tab" data-tab="v3" role="tab" aria-selected="false">HTTP/3 · 流级隔离</button>
+        </div>
+
+        <div class="hol-panel on" data-panel="v11" role="tabpanel">
+          <p class="ph"><b>场景：</b>一条连接上依次请求三个资源，第一个是慢查询。管道化允许请求一起发出，但响应必须按序返回。</p>
+          <div class="lane"><span class="name">请求</span><span class="pkt">#1 /slow</span><span class="pkt">#2 /a.css</span><span class="pkt">#3 /b.js</span></div>
+          <div class="lane"><span class="name">响应</span><span class="pkt lost">#1 还在算…</span><span class="pkt stuck">#2 已就绪</span><span class="pkt stuck">#3 已就绪</span></div>
+          <p class="hol-note"><b>结论：</b>#2、#3 早就处理完了，却因为"响应必须按请求顺序返回"而无法发送。浏览器干脆放弃管道化，改用多开连接（约 6 条/域名）来绕开。</p>
+        </div>
+
+        <div class="hol-panel" data-panel="v2" role="tabpanel">
+          <p class="ph"><b>场景：</b>一条 TCP 连接上复用了三条流，传输层某个 TCP 段丢失。</p>
+          <div class="lane"><span class="name">TCP 段</span><span class="pkt ok">段 1 ✓</span><span class="pkt lost">段 2 ✗ 丢失</span><span class="pkt ok">段 3 ✓</span><span class="pkt ok">段 4 ✓</span></div>
+          <div class="lane"><span class="name">流 A</span><span class="pkt ok">A-1</span><span class="pkt">A-2</span></div>
+          <div class="lane"><span class="name">流 B</span><span class="pkt ok">B-1</span><span class="pkt stuck">B-2 已到达，但被压住</span></div>
+          <div class="lane"><span class="name">流 C</span><span class="pkt ok">C-1</span><span class="pkt stuck">C-2 已到达，但被压住</span></div>
+          <p class="hol-note"><b>结论：</b>段 3、4 虽然已经到了，但 TCP 承诺"按序交付字节流"，内核必须等段 2 重传成功才肯上交。于是三条流一起卡住 —— 流越多，被连坐的范围越大。</p>
+        </div>
+
+        <div class="hol-panel" data-panel="v3" role="tabpanel">
+          <p class="ph"><b>场景：</b>QUIC 连接上三条独立的流，其中流 B 的一个包丢失。</p>
+          <div class="lane"><span class="name">流 A</span><span class="pkt ok">A-1</span><span class="pkt ok">A-2</span><span class="pkt ok">A-3</span></div>
+          <div class="lane"><span class="name">流 B</span><span class="pkt ok">B-1</span><span class="pkt lost">B-2 ✗</span><span class="pkt stuck">B-3 等重传</span></div>
+          <div class="lane"><span class="name">流 C</span><span class="pkt ok">C-1</span><span class="pkt ok">C-2</span><span class="pkt ok">C-3</span></div>
+          <p class="hol-note"><b>结论：</b>QUIC 在流级别保证有序，而不是连接级别。只有流 B 需要等待重传，A 和 C 继续交付。弱网下这一差异会被放大成肉眼可见的体验差距。</p>
+        </div>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:16%">层次</th><th style="width:24%">阻塞发生在哪</th><th style="width:26%">谁造成的</th><th>解法</th></tr></thead>
+          <tbody>
+            <tr><td><strong>应用层</strong></td><td>响应必须按请求顺序返回</td><td>HTTP/1.1 管道化规则</td><td>HTTP/2 多路复用（帧级交错）</td></tr>
+            <tr><td><strong>传输层</strong></td><td>丢失的 TCP 段阻塞后续所有字节</td><td>TCP 的有序字节流承诺</td><td>HTTP/3 改用 QUIC，流级有序</td></tr>
+            <tr><td><strong>QUIC 内部</strong></td><td>QPACK 动态表引用可能造成有限阻塞；加密层本身有序</td><td>头部压缩的状态依赖</td><td>QPACK 的阻塞上限与编码策略</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warning reveal">
+        <div class="ct"><span class="badge">别误解</span>HTTP/3 不是"零队头阻塞"</div>
+        <p>
+          HTTP/3 消除的是<b>跨流的 TCP 层队头阻塞</b>。同一条流内部仍然必须有序（这是 HTTP 语义要求的），
+          QPACK 的动态表引用也可能让某条流的头部短暂等待，加密层、丢包恢复也仍有各自的顺序约束。
+          准确的说法是：<b>阻塞的影响范围从"整条连接"缩小到了"单条流"</b>。
+        </p>
+      </div>
+    </section>
+
+    <!-- ====================== 优化手段变迁 ====================== -->
+    <section class="section" id="optimization">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 11 · Best Practices</div>
+        <h2>优化手段的变迁：昨天的银弹，今天的技术债</h2>
+        <p class="lede">
+          HTTP/1.1 时代的很多"最佳实践"，本质上是在和协议缺陷搏斗。当协议本身修好了这些缺陷，这些手段就从"优化"变成了"负担"。
+          这是理解"为什么前端构建策略这几年变了"的关键。
+        </p>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:24%">手段</th><th style="width:26%">HTTP/1.1 时代为什么用</th><th style="width:25%">HTTP/2+ 下怎么样</th><th>现在怎么做</th></tr></thead>
+          <tbody>
+            <tr><td><strong>域名分片</strong></td><td>突破单域名 6 连接限制</td><td class="no">反模式：多一次 DNS、多一次握手，破坏连接复用</td><td>收敛到同一域名，交给多路复用</td></tr>
+            <tr><td><strong>资源合并</strong>（JS/CSS concat）</td><td>减少请求数</td><td class="part">谨慎：合并后缓存粒度变粗，一处改动全量失效</td><td>按路由/更新频率拆分，配合长期缓存</td></tr>
+            <tr><td><strong>雪碧图</strong></td><td>减少图片请求</td><td class="no">基本淘汰：HTTP/2 下多请求不再昂贵，维护成本高</td><td>直接用独立图片 + 缓存</td></tr>
+            <tr><td><strong>Base64 内联</strong></td><td>省一个请求</td><td class="no">反模式：体积膨胀 33%，无法单独缓存，阻塞关键路径</td><td>只对极小图标酌情使用</td></tr>
+            <tr><td><strong>关闭 keep-alive</strong></td><td>某些老服务器/代理的 workaround</td><td class="no">反模式：每次重建连接，延迟爆炸</td><td>保持长连接</td></tr>
+            <tr><td><strong>多开连接</strong></td><td>绕过单连接串行</td><td class="no">反模式：与多路复用冲突，拥塞控制互相竞争</td><td>单连接 + 流优先级</td></tr>
+            <tr><td><strong>preconnect / preload</strong></td><td>提前建连、提前拉关键资源</td><td class="yes">仍然有效</td><td>配合 103 Early Hints 使用</td></tr>
+            <tr><td><strong>压缩与缓存</strong></td><td>gzip、Cache-Control、ETag</td><td class="yes">永远有效</td><td>br/zstd、immutable 缓存、CDN</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">判断标准</span>一个优化是否还值得做</div>
+        <p>
+          问自己：<b>它是在"减少请求数/连接数"，还是在"减少字节数/关键路径长度"？</b>
+          前者多半是为 HTTP/1.1 的缺陷买单，在 HTTP/2+ 下往往变成反模式；后者（压缩、缓存、预加载、CDN、减少主线程工作）则跨越所有版本都成立。
+        </p>
+      </div>
+    </section>
+
+    <!-- ====================== 常见误区 ====================== -->
+    <section class="section" id="myths">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 12 · FAQ</div>
+        <h2>十个常见误区，看看你中过几个</h2>
+        <p class="lede">这些说法在面试和日常讨论里高频出现，但大多只对了一半。点开看准确答案。</p>
+      </div>
+
+      <details class="reveal">
+        <summary>HTTP/2 一定比 HTTP/1.1 快吗？</summary>
+        <p>不一定。HTTP/2 的优势在"高并发、多资源、头部重复多"的场景；但在<b>丢包率高的弱网</b>下，单条 TCP 连接上的队头阻塞会让所有流一起等，反而可能比 HTTP/1.1 的 6 条独立连接更慢。此外，单连接也意味着拥塞窗口只有一个，突发流量时不如多连接"摊得开"。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>HTTP/3 跑在 UDP 上，那它是不是不可靠？</summary>
+        <p>不是。UDP 只是"不提供可靠性"，QUIC 在 UDP 之上自己实现了<b>确认、重传、排序、流量控制、拥塞控制</b>。准确说法是：<b>用不可靠的 UDP 作为载体，实现了可靠的传输</b>。可靠性从内核 TCP 转移到了用户态 QUIC。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>HTTP/2 必须使用 HTTPS 吗？</summary>
+        <p>RFC 本身不强制，明文版叫 <code>h2c</code>。但所有主流浏览器都<b>只支持 TLS 上的 h2</b>（通过 ALPN 协商），所以公网上的 HTTP/2 事实上等于 HTTPS。h2c 主要用于内网服务间通信。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>Keep-Alive 是 HTTP/1.0 的标准特性吗？</summary>
+        <p>不是。RFC 1945 没有定义它，它是 Netscape 等厂商的非标准扩展。HTTP/1.1 才把持久连接收编为<b>默认行为</b>，并规定用 <code>Connection: close</code> 主动关闭。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>既然有管道化，为什么浏览器不用？</summary>
+        <p>因为响应必须严格按请求顺序返回，一个慢响应就会堵住后面所有响应，队头阻塞并没有消失；而且代理服务器对管道化的支持参差不齐，失败重试的语义也很复杂。收益太小、坑太多，主流浏览器最终都默认关闭了它。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>HTTP/3 是不是彻底消灭了队头阻塞？</summary>
+        <p>不是。它消灭的是<b>跨流的 TCP 层队头阻塞</b>。单条流内部仍然有序；QPACK 动态表引用可能带来有限阻塞；加密层和丢包恢复也有各自的约束。正确的说法是：<b>把阻塞范围从整条连接缩小到单条流</b>。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>HTTP 是无状态的，那服务器怎么记住我登录了？</summary>
+        <p>HTTP 协议本身确实不保存状态，但应用层用 <b>Cookie</b>（1994 年由 Netscape 发明，后标准化为 RFC 6265）补上了这一层：服务器下发一个标识，浏览器之后每次请求自动带上，服务端据此关联会话。<b>状态是被"外挂"上去的，不是协议自带的。</b></p>
+      </details>
+
+      <details class="reveal">
+        <summary>服务器推送这么好，为什么被移除了？</summary>
+        <p>因为服务器很难准确知道客户端是否已缓存、是否真的需要某个资源，推送常常造成<b>带宽浪费</b>；它还与缓存、优先级、代理产生复杂交互。Chrome 在 2022 年移除了 HTTP/2 推送，HTTP/3 则根本没有这个特性。现在更推荐 <code>103 Early Hints</code>：只给提示，让客户端自己决定。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>为什么不在 TCP 上改，非要另起炉灶搞 QUIC？</summary>
+        <p>因为 TCP 实现在操作系统内核里，还被海量中间设备（防火墙、NAT、负载均衡）按明文头部做了硬编码假设，升级周期以"年"计，这叫<b>协议僵化</b>。QUIC 跑在 UDP 上、实现在用户态，浏览器和服务器升级一次版本就能推新特性，这是工程上唯一可行的路径。</p>
+      </details>
+
+      <details class="reveal">
+        <summary>HTTP/1.1 会被彻底淘汰吗？</summary>
+        <p>短期不会。大量老旧设备、内网系统、IoT、代理链路仍然只支持 1.1；HTTP/3 也需要 1.1/2 作为回退。更现实的图景是长期<b>多版本共存</b>：公网新流量逐步转向 h2/h3，1.1 退居"最小公分母"。</p>
+      </details>
+    </section>
+
+    <!-- ====================== 总结 ====================== -->
+    <section class="section" id="summary">
+      <div class="section-head reveal">
+        <div class="kicker">Chapter 13 · Summary</div>
+        <h2>总结：一页纸记住三十年</h2>
+        <p class="lede">如果只带走一张表，带走这张。</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th style="width:12%">版本</th><th style="width:22%">关键词</th><th style="width:33%">它解决了什么</th><th>它留下了什么</th></tr></thead>
+          <tbody>
+            <tr><td><strong>0.9</strong><br><span class="muted" style="font-size:.78rem">1991</span></td><td>一行 GET</td><td>让超文本第一次能跨机器互相引用</td><td>没有元数据、错误码、表单、缓存</td></tr>
+            <tr><td><strong>1.0</strong><br><span class="muted" style="font-size:.78rem">1996</span></td><td>头部 + 状态码</td><td>内容类型、错误语义、表单提交、基础缓存</td><td>每个请求一条连接，握手成本高；无 Host / Range</td></tr>
+            <tr><td><strong>1.1</strong><br><span class="muted" style="font-size:.78rem">1997</span></td><td>持久连接 + Host</td><td>连接复用、虚拟主机、分块传输、断点续传、精细缓存</td><td>应用层队头阻塞、头部冗余、靠多连接堆并发</td></tr>
+            <tr><td><strong>2.0</strong><br><span class="muted" style="font-size:.78rem">2015</span></td><td>多路复用 + 二进制</td><td>单连接高并发、HPACK 头部压缩、消除应用层 HOL</td><td>TCP 层队头阻塞、握手仍长、连接不能迁移</td></tr>
+            <tr><td><strong>3.0</strong><br><span class="muted" style="font-size:.78rem">2022</span></td><td>QUIC over UDP</td><td>流间无 HOL、1-RTT / 0-RTT、连接迁移、QPACK</td><td>UDP 可能被限速、CPU 开销、可观测性、0-RTT 重放</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout insight reveal">
+        <div class="ct"><span class="badge">FINAL</span>三句话收尾</div>
+        <p>
+          <b>1.</b> HTTP 的每一次大版本，都不是因为"想加功能"，而是因为上一版的连接模型撑不住了。<br>
+          <b>2.</b> 整部演进史只做了一件事：<b>让不同的请求/流互不等待</b>。为此，战场从应用层（1.1 管道化）打到传输层（2.0 多路复用），最后干脆换掉传输层（3.0 QUIC）。<br>
+          <b>3.</b> 没有银弹。HTTP/2 在弱网可能更慢，HTTP/3 会被 UDP 限速，HTTP/1.1 仍是最后的安全网 —— <b>理解权衡，比记住版本号重要得多</b>。
+        </p>
+      </div>
+
+      <h3><span class="num">13.1</span>参考资料</h3>
+      <ul style="font-size:.88rem;color:var(--muted);line-height:1.9;padding-left:1.2em">
+        <li>RFC 1945 — HTTP/1.0（1996）</li>
+        <li>RFC 2068 / 2616 — HTTP/1.1（1997 / 1999）</li>
+        <li>RFC 7230–7235 — HTTP/1.1 修订（2014）；RFC 9110–9112（2022）</li>
+        <li>RFC 7540 / 7541 — HTTP/2 与 HPACK（2015）；RFC 9113（2022）</li>
+        <li>RFC 8446 — TLS 1.3（2018）</li>
+        <li>RFC 9000 / 9001 / 9002 — QUIC（2021）</li>
+        <li>RFC 9114 — HTTP/3（2022）；RFC 9204 — QPACK（2022）</li>
+        <li>RFC 9218 — HTTP 可扩展优先级（2022）</li>
+      </ul>
+    </section>
+
+  </article>
+</div>
+
+<footer class="footer">
+  <div class="inner">
+    <p>
+      <b>HTTP 协议演进史</b> · 从 HTTP/0.9 到 HTTP/3，按历史顺序梳理每个版本解决了什么、又留下了什么。<br>
+      参考：RFC 1945 / 2068 / 2616 / 7230-7235 / 7540 / 7541 / 8446 / 9000 / 9001 / 9002 / 9110-9114 / 9204。
+    </p>
+    <a class="top-link" href="#overview">↑ 回到开头</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // 滚动进度
+  var progress = document.getElementById("progress");
+  function onScroll() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    var ratio = max > 0 ? doc.scrollTop / max : 0;
+    progress.style.transform = "scaleX(" + ratio + ")";
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  onScroll();
+
+  // 目录高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"], .topnav a[href^="#"]'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll("section[id]"));
+  if ("IntersectionObserver" in window) {
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var id = "#" + entry.target.id;
+        links.forEach(function (link) {
+          link.classList.toggle("active", link.getAttribute("href") === id);
+        });
+      });
+    }, { rootMargin: "-40% 0px -55% 0px", threshold: 0 });
+    sections.forEach(function (s) { spy.observe(s); });
+  }
+
+  // 入场动画
+  var revealEls = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+  if ("IntersectionObserver" in window) {
+    var ro = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          ro.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.06, rootMargin: "0px 0px -40px 0px" });
+    revealEls.forEach(function (el) { ro.observe(el); });
+  } else {
+    revealEls.forEach(function (el) { el.classList.add("in"); });
+  }
+  // 保险丝：无论 IntersectionObserver 是否正常触发，3 秒后都让内容可见
+  setTimeout(function () {
+    revealEls.forEach(function (el) { el.classList.add("in"); });
+  }, 3000);
+
+  // 队头阻塞演示 tab
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".hol-tab"));
+  var panels = Array.prototype.slice.call(document.querySelectorAll(".hol-panel"));
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      tabs.forEach(function (t) { t.classList.remove("on"); t.setAttribute("aria-selected", "false"); });
+      tab.classList.add("on");
+      tab.setAttribute("aria-selected", "true");
+      panels.forEach(function (p) {
+        var match = p.getAttribute("data-panel") === tab.getAttribute("data-tab");
+        p.classList.toggle("on", match);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

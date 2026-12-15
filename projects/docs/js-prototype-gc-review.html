@@ -1,0 +1,2530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="description" content="从浏览器中的 var a = null 出发，用生动比喻、互动实验与自测，讲清 JavaScript 的垃圾回收与原型链设计。">
+<title>一个 null 引发的追问 · 原型链与垃圾回收</title>
+<style>
+  /* ============================================================
+     0. Tokens & base
+     ============================================================ */
+  *,*::before,*::after{box-sizing:border-box}
+  :root{
+    --paper:#f3eee3;
+    --paper-deep:#ebe4d5;
+    --surface:#fffdf8;
+    --surface-2:#f8f2e6;
+    --surface-3:#f1e9da;
+    --ink:#18211d;
+    --ink-2:#34403a;
+    --muted:#5f695e;
+    --faint:#626c61;
+    --line:#ddd4c2;
+    --line-strong:#c8bca5;
+    --coral:#d4573f;
+    --coral-dark:#ad3c29;
+    --coral-soft:#f8e3dc;
+    --teal:#0d7169;
+    --teal-dark:#09574f;
+    --teal-soft:#dcece7;
+    --gold:#b5821d;
+    --gold-soft:#f6ebcd;
+    --blue:#2e57be;
+    --blue-soft:#e2e8f6;
+    --purple:#6b4bae;
+    --purple-soft:#ece6f8;
+    --green:#2c7a55;
+    --shadow-sm:0 1px 2px rgba(24,33,29,.04),0 8px 22px -16px rgba(24,33,29,.25);
+    --shadow-md:0 1px 2px rgba(24,33,29,.04),0 24px 54px -32px rgba(24,33,29,.32);
+    --radius:18px;
+    --sans:"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+    --serif:Georgia,"Songti SC","STSong","SimSun",serif;
+    --mono:"Cascadia Code","SFMono-Regular","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  html{
+    scroll-behavior:smooth;
+    scroll-padding-top:86px;
+    -webkit-text-size-adjust:100%;
+  }
+  body{
+    margin:0;
+    min-width:320px;
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.78;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 620px at 100% -8%, rgba(212,87,63,.09), transparent 58%),
+      radial-gradient(900px 560px at -12% 16%, rgba(13,113,105,.075), transparent 55%),
+      var(--paper);
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  ::selection{background:rgba(212,87,63,.2);color:#1b120e}
+  .nowrap{white-space:nowrap}
+  h1,h2,h3,h4{letter-spacing:-.02em;color:var(--ink)}
+  p{margin:0 0 1em}
+  a{color:var(--teal-dark)}
+  strong{font-weight:700;color:var(--ink)}
+  ul,ol{margin-top:0}
+  [hidden]{display:none!important}
+  :focus-visible{outline:3px solid rgba(46,87,190,.42);outline-offset:3px;border-radius:5px}
+  button{font:inherit}
+  code{
+    font-family:var(--mono);
+    font-size:.86em;
+    color:#7c2c1e;
+    background:rgba(212,87,63,.075);
+    border:1px solid rgba(173,60,41,.13);
+    padding:.12em .38em;
+    border-radius:.38em;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:#e7dfd0}
+  ::-webkit-scrollbar-thumb{background:#b9ac96;border:2px solid #e7dfd0;border-radius:99px}
+  .wrap{width:min(1120px,calc(100% - 48px));margin-inline:auto}
+  .skip-link{
+    position:fixed;left:16px;top:-80px;z-index:400;
+    padding:10px 16px;border-radius:10px;
+    background:var(--ink);color:#fff8ec;text-decoration:none;
+    transition:top .2s ease;
+  }
+  .skip-link:focus{top:12px}
+  #progress{
+    position:fixed;left:0;top:0;width:100%;height:3px;z-index:300;
+    background:linear-gradient(90deg,var(--coral),#e8ae4a 48%,var(--teal));
+    transform:scaleX(0);transform-origin:0 50%;
+    will-change:transform;
+  }
+  .eyebrow,.kicker,.hero-meta,.toc,.lab-badge,.token-label{
+    font-family:var(--mono);
+  }
+
+  /* ============================================================
+     1. Buttons, labels, section headers
+     ============================================================ */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    padding:12px 19px;border-radius:11px;border:1px solid transparent;
+    font:inherit;font-size:.93rem;font-weight:650;line-height:1.2;
+    text-decoration:none;cursor:pointer;
+    transition:transform .18s ease,background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important;box-shadow:none}
+  .btn-primary{
+    background:var(--coral);color:#fff8ed;border-color:var(--coral);
+    box-shadow:0 12px 24px -14px rgba(173,60,41,.85);
+  }
+  .btn-primary:hover{background:var(--coral-dark);border-color:var(--coral-dark)}
+  .btn-outline{background:transparent;border-color:var(--line-strong);color:var(--ink)}
+  .btn-outline:hover{border-color:var(--ink);background:rgba(255,255,255,.45)}
+  .btn-sm{padding:9px 14px;font-size:.82rem;border-radius:9px}
+  .btn-ghost{border-color:transparent;background:transparent;color:var(--muted);padding-left:10px;padding-right:10px}
+  .btn-ghost:hover{color:var(--ink);background:rgba(24,33,29,.05)}
+
+  .section{
+    position:relative;
+    padding:92px 0;
+    border-bottom:1px solid var(--line);
+  }
+  .section-head{max-width:920px;margin-bottom:40px}
+  .kicker{
+    display:flex;align-items:center;gap:11px;
+    margin-bottom:16px;
+    font-size:.73rem;font-weight:600;letter-spacing:.11em;
+    text-transform:uppercase;color:var(--coral-dark);
+  }
+  .kicker-num{
+    display:inline-grid;place-items:center;
+    min-width:34px;height:24px;padding:0 8px;
+    border:1px solid rgba(173,60,41,.24);border-radius:6px;
+    background:rgba(212,87,63,.065);
+    font-size:.69rem;letter-spacing:.06em;
+  }
+  .section-head h2{
+    margin:0 0 18px;
+    font-family:var(--serif);
+    font-size:clamp(2rem,4.2vw,3.45rem);
+    line-height:1.2;
+    font-weight:700;
+    letter-spacing:-.035em;
+    text-wrap:balance;
+  }
+  .section-head h2 code{
+    font-size:.74em;color:var(--coral-dark);background:rgba(212,87,63,.09);
+    border-color:rgba(173,60,41,.16);vertical-align:.06em;
+  }
+  .section-lead{max-width:780px;font-size:clamp(1rem,1.65vw,1.12rem);color:var(--ink-2);line-height:1.85}
+  .subhead{margin:54px 0 20px}
+  .subhead h3,.section h3.h3{
+    margin:0 0 8px;font-size:clamp(1.25rem,2.3vw,1.55rem);line-height:1.4;font-weight:700;
+  }
+  .subhead p{max-width:760px;color:var(--muted);margin-bottom:0}
+  .subhead .kicker{margin-bottom:10px}
+  .callout{
+    display:flex;gap:15px;align-items:flex-start;
+    margin:26px 0;
+    padding:18px 21px;
+    border:1px solid var(--line);border-radius:14px;
+    background:rgba(255,253,248,.72);
+    font-size:.95rem;color:var(--ink-2);
+  }
+  .callout-mark{
+    flex:none;display:inline-grid;place-items:center;width:28px;height:28px;
+    border-radius:9px;background:var(--gold-soft);color:#7a5b15;
+    font-family:var(--mono);font-size:.76rem;font-weight:700;
+  }
+  .callout p{margin:0;min-width:0}
+  .callout strong{color:var(--ink)}
+  .callout.tip{background:rgba(246,235,205,.52);border-color:#e5d5b1}
+  .callout.warn{background:rgba(212,87,63,.055);border-color:#e7c8bd}
+  .note-line{
+    margin:20px 0 0;padding-top:17px;border-top:1px dashed var(--line-strong);
+    font-size:.9rem;color:var(--muted);
+  }
+  .note-line strong{color:var(--ink-2)}
+
+  /* ============================================================
+     2. Hero
+     ============================================================ */
+  .hero{
+    position:relative;overflow:hidden;isolation:isolate;
+    background:#111a16;color:#f5efdf;
+    border-bottom:1px solid #26342c;
+  }
+  .hero::before{
+    content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+    background-image:
+      linear-gradient(rgba(237,228,206,.055) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(237,228,206,.055) 1px,transparent 1px);
+    background-size:62px 62px;
+    -webkit-mask-image:radial-gradient(ellipse 78% 72% at 55% 42%,#000 22%,transparent 78%);
+    mask-image:radial-gradient(ellipse 78% 72% at 55% 42%,#000 22%,transparent 78%);
+  }
+  .hero::after{
+    content:"";position:absolute;z-index:-1;pointer-events:none;
+    width:900px;height:900px;left:62%;top:-360px;
+    transform:translateX(-50%);
+    background:
+      radial-gradient(circle at 40% 46%, rgba(212,87,63,.22), transparent 43%),
+      radial-gradient(circle at 63% 54%, rgba(13,113,105,.2), transparent 50%);
+    filter:blur(10px);
+  }
+  .hero .wrap{position:relative;z-index:1}
+  .hero-top{
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    padding:22px 0;border-bottom:1px solid rgba(239,229,205,.16);
+    font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:#9eb0a1;
+  }
+  .brand{display:inline-flex;align-items:center;gap:10px;color:#f5efdf;text-decoration:none;font-weight:600}
+  .brand-dot{
+    width:9px;height:9px;border-radius:50%;background:var(--coral);
+    box-shadow:0 0 0 4px rgba(212,87,63,.14),0 0 16px rgba(212,87,63,.8);
+  }
+  .hero-meta{font-size:.68rem;color:#91a696;letter-spacing:.12em;white-space:nowrap}
+  .hero-grid{
+    display:grid;grid-template-columns:minmax(0,1.06fr) minmax(360px,.94fr);
+    gap:36px;align-items:center;padding:74px 0 66px;
+  }
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    margin:0;padding:6px 12px;border-radius:99px;
+    border:1px solid rgba(255,175,151,.25);
+    background:rgba(212,87,63,.12);
+    color:#ffc1ae;font-size:.72rem;letter-spacing:.03em;
+  }
+  .eyebrow::before{
+    content:"";width:6px;height:6px;border-radius:50%;background:#efa88f;
+    box-shadow:0 0 0 3px rgba(239,168,143,.12);
+  }
+  .hero h1{
+    margin:22px 0 22px;
+    font-family:var(--serif);
+    font-size:clamp(3rem,7vw,5.7rem);
+    line-height:1.06;font-weight:700;letter-spacing:-.055em;
+    color:#f8f1e1;text-wrap:balance;
+  }
+  .null-word{
+    display:inline-block;
+    font-family:var(--mono);font-size:.76em;font-weight:700;letter-spacing:-.07em;
+    color:#ffb09c;background:rgba(212,87,63,.17);
+    border:1px solid rgba(255,169,147,.22);
+    border-radius:.15em;padding:.02em .16em .06em;
+    line-height:1.02;vertical-align:.04em;
+  }
+  .hero-lead{
+    max-width:590px;margin:0;
+    font-size:clamp(1rem,1.65vw,1.14rem);line-height:1.9;color:#c8d2c8;
+  }
+  .hero-lead code{
+    color:#ffc5b3;background:rgba(212,87,63,.13);border-color:rgba(255,169,147,.16);
+  }
+  .hero-actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:31px}
+  .hero .btn-outline{color:#f5efdf;border-color:rgba(245,239,223,.25)}
+  .hero .btn-outline:hover{border-color:rgba(245,239,223,.65);background:rgba(255,255,255,.055)}
+  .hero .btn-primary{box-shadow:0 14px 30px -16px rgba(212,87,63,.95)}
+  .hero-foot{
+    display:flex;flex-wrap:wrap;gap:8px 26px;
+    padding:18px 0 24px;border-top:1px solid rgba(239,229,205,.14);
+    color:#899c8d;font-family:var(--mono);font-size:.69rem;letter-spacing:.05em;
+  }
+  .hero-foot b{color:#e6ddc8;font-weight:600}
+  .hero-art{justify-self:end;width:min(100%,490px)}
+  .hero-art svg{display:block;width:100%;height:auto;overflow:visible}
+  .hero-art text{font-family:var(--sans)}
+  .hero-art .svg-mono{font-family:var(--mono)}
+  .art-balloon{
+    transform-box:fill-box;transform-origin:center;
+    animation:floaty 7.5s ease-in-out infinite;
+  }
+  .art-spark{animation:twinkle 4.6s ease-in-out infinite}
+  .art-spark:nth-of-type(2){animation-delay:-1.8s}
+  .art-spark:nth-of-type(3){animation-delay:-3.1s}
+  @keyframes floaty{
+    0%,100%{transform:translateY(0) rotate(-1.3deg)}
+    50%{transform:translateY(-13px) rotate(1.2deg)}
+  }
+  @keyframes twinkle{0%,100%{opacity:.28}50%{opacity:.95}}
+
+  /* ============================================================
+     3. Sticky TOC
+     ============================================================ */
+  .toc{
+    position:sticky;top:0;z-index:150;
+    background:rgba(243,238,227,.88);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--line);
+  }
+  .toc .wrap{display:flex;align-items:center;gap:3px;padding-top:10px;padding-bottom:10px;overflow-x:auto;scrollbar-width:none}
+  .toc .wrap::-webkit-scrollbar{display:none}
+  .toc-label{
+    flex:none;margin-right:7px;padding-right:12px;border-right:1px solid var(--line-strong);
+    font-size:.64rem;font-weight:600;letter-spacing:.12em;color:var(--faint);
+  }
+  .toc a{
+    flex:none;padding:6px 11px;border-radius:8px;
+    color:var(--muted);font-family:var(--sans);font-size:.8rem;font-weight:550;
+    text-decoration:none;white-space:nowrap;transition:color .18s ease,background .18s ease;
+  }
+  .toc a:hover{color:var(--ink);background:rgba(24,33,29,.055)}
+  .toc a.active{color:var(--coral-dark);background:rgba(212,87,63,.1)}
+  .toc-top{margin-left:auto;color:var(--faint)!important}
+
+  /* ============================================================
+     4. Code cards
+     ============================================================ */
+  .code-card{
+    overflow:hidden;border:1px solid #28372f;border-radius:18px;
+    background:#111a16;color:#dce7dd;
+    box-shadow:0 22px 45px -30px rgba(15,24,19,.7);
+  }
+  .code-head{
+    display:flex;align-items:center;gap:8px;
+    padding:12px 17px;border-bottom:1px solid rgba(236,228,207,.09);
+    background:#0d1512;
+  }
+  .code-dots{display:inline-flex;gap:5px;margin-right:4px}
+  .code-dots span{width:8px;height:8px;border-radius:50%;background:#3a4a40}
+  .code-dots span:first-child{background:#a54f3d}
+  .code-dots span:nth-child(2){background:#a7853d}
+  .code-dots span:nth-child(3){background:#47735d}
+  .code-title{margin-left:2px;font-family:var(--mono);font-size:.69rem;color:#8ea293;letter-spacing:.03em}
+  .code-card pre{
+    margin:0;padding:21px 22px 23px;overflow-x:auto;
+    font-family:var(--mono);font-size:.83rem;line-height:1.82;color:#dce7dd;tab-size:2;
+  }
+  .code-card pre code{
+    display:block;padding:0;border:0;background:none;color:inherit;
+    font:inherit;white-space:pre;
+  }
+  .code-card .tok-com{color:#819487;font-style:italic}
+  .code-card .tok-key{color:#ffad94}
+  .code-card .tok-str{color:#b6dca6}
+  .code-card .tok-fn{color:#8cc8df}
+  .code-card .tok-num{color:#f0cf86}
+  .code-card .tok-var{color:#e8e1cd}
+  .code-note{
+    padding:13px 19px;border-top:1px solid rgba(236,228,207,.08);
+    background:rgba(255,255,255,.02);color:#9aac9d;font-size:.83rem;line-height:1.7;
+  }
+  .code-note code{color:#ffc0ad;background:rgba(212,87,63,.13);border-color:rgba(255,169,147,.13)}
+
+  /* ============================================================
+     5. Answer section
+     ============================================================ */
+  .answer-grid{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:22px;align-items:start}
+  .answer-code{position:sticky;top:74px}
+  .verdict-list{display:grid;gap:12px}
+  .verdict{
+    position:relative;padding:19px 21px 18px 24px;
+    border:1px solid var(--line);border-radius:16px;
+    background:rgba(255,253,248,.78);
+    box-shadow:var(--shadow-sm);
+  }
+  .verdict::before{
+    content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:99px;
+    background:var(--vc,var(--coral));
+  }
+  .verdict-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px 12px}
+  .verdict-label{display:flex;align-items:center;gap:9px;font-size:.76rem;font-weight:650;letter-spacing:.03em;color:var(--muted)}
+  .verdict-label::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--vc,var(--coral))}
+  .verdict-mark{
+    flex:none;padding:3px 9px;border-radius:7px;
+    font-family:var(--mono);font-size:.67rem;font-weight:600;letter-spacing:.02em;
+    color:var(--vc,var(--coral-dark));background:color-mix(in srgb,var(--vc,var(--coral)) 11%,#fffdf8);
+    border:1px solid color-mix(in srgb,var(--vc,var(--coral)) 22%,#fffdf8);
+  }
+  .verdict h3{margin:7px 0 4px;font-size:1.06rem;line-height:1.45}
+  .verdict p{margin:0;color:var(--ink-2);font-size:.93rem;line-height:1.78}
+  .verdict--no{--vc:#c94d38}
+  .verdict--none{--vc:#4c63a8}
+  .verdict--maybe{--vc:#0d7169}
+  .answer-key{
+    display:flex;gap:16px;align-items:flex-start;
+    margin-top:22px;padding:20px 22px;
+    border:1px solid #e1cfaa;border-left:4px solid var(--gold);border-radius:14px;
+    background:rgba(246,235,205,.48);
+  }
+  .answer-key .key-label{
+    flex:none;padding:3px 8px;border-radius:6px;background:var(--gold);color:#fff9e9;
+    font-family:var(--mono);font-size:.65rem;font-weight:600;letter-spacing:.05em;
+  }
+  .answer-key p{margin:0;font-family:var(--serif);font-size:1.06rem;line-height:1.65;color:#3b3424}
+  .three-things{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:0;
+    margin-top:48px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);
+  }
+  .thing{padding:24px 25px 23px 0}
+  .thing + .thing{padding-left:25px;border-left:1px solid var(--line)}
+  .thing-no{display:block;margin-bottom:10px;font-family:var(--mono);font-size:.69rem;color:var(--coral-dark);letter-spacing:.08em}
+  .thing h3{margin:0 0 6px;font-size:1.02rem}
+  .thing p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.75}
+
+  /* ============================================================
+     6. GC section: principles, flow, scope
+     ============================================================ */
+  #gc{background:linear-gradient(180deg,rgba(255,253,248,.9),rgba(255,253,248,.55))}
+  .gc-principle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:26px}
+  .principle-card{
+    position:relative;overflow:hidden;
+    padding:28px 28px 25px;border:1px solid var(--line);border-radius:20px;
+    background:var(--surface);box-shadow:var(--shadow-sm);
+  }
+  .principle-card::after{
+    content:"";position:absolute;right:-50px;top:-60px;width:160px;height:160px;border-radius:50%;
+    background:var(--pc,rgba(13,113,105,.08));pointer-events:none;
+  }
+  .principle-card--root{--pc:rgba(212,87,63,.085)}
+  .principle-card--reach{--pc:rgba(13,113,105,.09)}
+  .mini-label{
+    display:inline-block;margin-bottom:12px;padding:3px 8px;border-radius:6px;
+    background:var(--surface-3);color:var(--muted);
+    font-family:var(--mono);font-size:.65rem;font-weight:600;letter-spacing:.08em;
+  }
+  .principle-card h3{margin:0 0 8px;font-size:1.35rem}
+  .principle-card p{color:var(--ink-2);font-size:.95rem;line-height:1.8}
+  .principle-card p:last-child{margin-bottom:0}
+  .root-chips{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 15px}
+  .root-chip{
+    display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;
+    border:1px solid rgba(173,60,41,.15);background:rgba(212,87,63,.055);
+    color:#6c2d20;font-family:var(--mono);font-size:.71rem;
+  }
+  .root-chip::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--coral)}
+  .root-chips + p{font-size:.87rem;color:var(--muted);margin-bottom:0}
+  .reach-demo{display:grid;gap:8px;margin:16px 0 13px}
+  .reach-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:9px 11px;border-radius:10px;
+    background:var(--surface-2);border:1px solid var(--line);
+    font-family:var(--mono);font-size:.73rem;color:var(--ink-2);
+  }
+  .reach-row .row-path{min-width:0;overflow-wrap:anywhere}
+  .reach-row .row-state{flex:none;padding:2px 7px;border-radius:5px;font-size:.65rem;font-weight:600}
+  .reach-row.stay .row-state{background:var(--teal-soft);color:var(--teal-dark)}
+  .reach-row.gone{opacity:.78}
+  .reach-row.gone .row-state{background:var(--coral-soft);color:var(--coral-dark)}
+  .gc-quote{
+    position:relative;margin:38px 0 0;padding:29px 34px 29px 38px;
+    border-left:4px solid var(--coral);border-radius:0 16px 16px 0;
+    background:linear-gradient(90deg,rgba(212,87,63,.075),rgba(212,87,63,0) 78%);
+  }
+  .gc-quote::before{
+    content:"“";position:absolute;left:14px;top:4px;
+    font-family:Georgia,serif;font-size:3.2rem;line-height:1;color:rgba(212,87,63,.24);
+  }
+  .gc-quote p{
+    margin:0;font-family:var(--serif);font-size:clamp(1.22rem,2.4vw,1.66rem);
+    line-height:1.58;color:#2e2e26;letter-spacing:-.015em;
+  }
+  .gc-quote .quote-tail{display:block;margin-top:10px;font-family:var(--sans);font-size:.85rem;line-height:1.7;color:var(--muted);letter-spacing:0}
+  .gc-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .gc-step{
+    position:relative;padding:22px 23px 21px;border:1px solid var(--line);border-radius:16px;
+    background:rgba(255,253,248,.74);
+  }
+  .gc-step .step-no{
+    display:inline-grid;place-items:center;width:30px;height:30px;margin-bottom:14px;
+    border-radius:9px;background:var(--ink);color:#f7f0df;
+    font-family:var(--mono);font-size:.75rem;font-weight:600;
+  }
+  .gc-step h3{margin:0 0 6px;font-size:1.02rem}
+  .gc-step p{margin:0;font-size:.9rem;color:var(--muted);line-height:1.75}
+  .engine-block{margin-top:22px;padding:24px 25px;border:1px solid var(--line);border-radius:18px;background:rgba(241,233,218,.55)}
+  .engine-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;margin-bottom:17px}
+  .engine-head h3{margin:0;font-size:1.05rem}
+  .engine-head span{font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;color:var(--muted)}
+  .engine-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .engine-item{padding:15px 16px;border-radius:12px;background:rgba(255,253,248,.65);border:1px solid rgba(221,212,194,.75)}
+  .engine-item h4{margin:0 0 5px;font-size:.92rem;letter-spacing:-.01em}
+  .engine-item p{margin:0;color:var(--muted);font-size:.84rem;line-height:1.7}
+  .engine-foot{margin:15px 0 0;font-size:.8rem;color:var(--faint);line-height:1.7}
+  .scope-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .scope-card{
+    display:flex;flex-direction:column;
+    padding:22px 22px 20px;border:1px solid var(--line);border-radius:17px;
+    background:rgba(255,253,248,.76);
+  }
+  .scope-card--global{border-top:3px solid var(--coral)}
+  .scope-card--local{border-top:3px solid var(--gold)}
+  .scope-card--closure{border-top:3px solid var(--teal)}
+  .scope-kind{margin-bottom:13px;font-family:var(--mono);font-size:.65rem;font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+  .scope-card h3{margin:0 0 5px;font-size:1.03rem}
+  .scope-card > p{margin:0 0 15px;font-size:.88rem;color:var(--muted);line-height:1.7}
+  .scope-code{
+    margin:auto 0 15px;padding:14px 14px 13px;border-radius:11px;
+    background:#18231d;color:#d7e3d7;overflow-x:auto;
+    font-family:var(--mono);font-size:.73rem;line-height:1.75;white-space:pre;
+  }
+  .scope-result{
+    display:flex;gap:9px;align-items:flex-start;padding-top:12px;
+    border-top:1px dashed var(--line-strong);
+    font-size:.83rem;line-height:1.65;color:var(--ink-2);
+  }
+  .scope-result::before{
+    content:"";flex:none;width:7px;height:7px;margin-top:.55em;border-radius:50%;
+    background:var(--scope-dot,var(--coral));
+  }
+  .scope-card--global{--scope-dot:var(--coral)}
+  .scope-card--local{--scope-dot:var(--gold)}
+  .scope-card--closure{--scope-dot:var(--teal)}
+
+  /* ============================================================
+     7. Shared lab shell + GC lab
+     ============================================================ */
+  .lab{
+    margin-top:34px;padding:clamp(20px,3vw,32px);
+    border:1px solid var(--line);border-radius:24px;
+    background:var(--surface);box-shadow:var(--shadow-md);
+  }
+  .lab-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px 26px;margin-bottom:23px}
+  .lab-titles{min-width:0}
+  .lab-badge{
+    display:inline-block;margin-bottom:10px;padding:4px 8px;border-radius:6px;
+    background:var(--teal-soft);color:var(--teal-dark);
+    font-size:.64rem;font-weight:600;letter-spacing:.1em;
+  }
+  .lab-head h3{margin:0 0 7px;font-size:clamp(1.25rem,2.3vw,1.55rem);line-height:1.35}
+  .lab-head p{margin:0;max-width:710px;color:var(--muted);font-size:.92rem;line-height:1.75}
+  .sim-flow{
+    display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.02fr) 58px minmax(0,.94fr);
+    gap:14px;align-items:stretch;
+  }
+  .sim-panel{
+    min-width:0;padding:18px 18px 17px;border:1px solid var(--line);border-radius:16px;
+    background:var(--surface-2);
+  }
+  .sim-kicker{
+    display:block;margin-bottom:9px;
+    font-family:var(--mono);font-size:.62rem;font-weight:600;letter-spacing:.09em;color:var(--faint);
+  }
+  .sim-root{background:linear-gradient(160deg,#fff8ec,#f5ecdc)}
+  .sim-window{display:block;margin-bottom:10px;font-family:var(--mono);font-size:1.28rem;color:var(--ink)}
+  .sim-prop{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin:0 0 12px;padding:9px 11px;border-radius:9px;
+    background:rgba(24,33,29,.055);border:1px solid rgba(24,33,29,.07);
+    font-family:var(--mono);font-size:.8rem;
+  }
+  .sim-prop span:first-child{color:var(--muted)}
+  .sim-prop span:last-child{color:var(--coral-dark);font-weight:600}
+  .sim-root p{margin:0;font-size:.81rem;line-height:1.7;color:var(--muted)}
+  .sim-refs{display:flex;flex-direction:column;gap:10px;background:linear-gradient(160deg,#fbfaf4,#f3ede1)}
+  .ref-toggle{
+    display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;
+  }
+  .ref-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+  .ref-toggle .track{
+    position:relative;flex:none;width:38px;height:22px;border-radius:99px;
+    background:#c9bda7;transition:background .2s ease;
+  }
+  .ref-toggle .track::after{
+    content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;
+    background:#fffdf8;box-shadow:0 1px 3px rgba(24,33,29,.24);transition:transform .2s ease;
+  }
+  .ref-toggle input:checked + .track{background:var(--teal)}
+  .ref-toggle input:checked + .track::after{transform:translateX(16px)}
+  .ref-toggle input:focus-visible + .track{outline:3px solid rgba(46,87,190,.35);outline-offset:3px}
+  .ref-toggle input:disabled + .track{opacity:.5}
+  .ref-copy{display:flex;flex-direction:column;min-width:0}
+  .ref-copy strong{font-size:.85rem;line-height:1.35;color:var(--ink-2)}
+  .ref-copy small{font-size:.7rem;line-height:1.4;color:var(--faint)}
+  .sim-arrow{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    color:var(--coral-dark);font-family:var(--mono);font-size:.62rem;text-align:center;
+  }
+  .sim-arrow-glyph{display:block;font-size:1.7rem;line-height:1;font-weight:400;transition:color .2s ease,transform .2s ease}
+  .sim-arrow-label{line-height:1.4;color:inherit}
+  .sim-flow.is-reachable .sim-arrow{color:var(--teal-dark)}
+  .sim-flow.is-reachable .sim-arrow-glyph{text-shadow:0 0 18px rgba(13,113,105,.35)}
+  .sim-flow.is-collected .sim-arrow{color:var(--faint);opacity:.6}
+  .sim-object{
+    position:relative;overflow:hidden;
+    background:linear-gradient(155deg,#f9f5ea,#efe7d6);
+    transition:opacity .35s ease,filter .35s ease,transform .35s ease;
+  }
+  .sim-object .sim-kicker{color:var(--gold)}
+  .obj-name{font-family:var(--serif);font-size:1.18rem;line-height:1.3;font-weight:700;color:#2c2b22}
+  .obj-bars{display:grid;grid-template-columns:1fr .72fr .9fr;gap:5px;margin:14px 0 12px}
+  .obj-bars i{display:block;height:7px;border-radius:4px;background:rgba(181,130,29,.26)}
+  .obj-bars i:nth-child(2){grid-column:span 2;background:rgba(181,130,29,.15)}
+  .obj-bars i:nth-child(3){grid-column:span 3;background:rgba(181,130,29,.19)}
+  .obj-meta{font-family:var(--mono);font-size:.68rem;color:var(--muted);margin-bottom:14px}
+  .sim-state{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:4px 8px;border-radius:6px;background:var(--coral-soft);color:var(--coral-dark);
+    font-family:var(--mono);font-size:.65rem;font-weight:600;
+  }
+  .sim-state::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+  .sim-flow.is-reachable .sim-state{background:var(--teal-soft);color:var(--teal-dark)}
+  .sim-stamp{
+    position:absolute;right:15px;top:50%;transform:translateY(-50%) rotate(-9deg) scale(1.35);
+    padding:5px 10px;border:2px solid rgba(173,60,41,.65);border-radius:7px;
+    color:rgba(173,60,41,.8);font-family:var(--mono);font-size:.8rem;font-weight:700;letter-spacing:.08em;
+    opacity:0;pointer-events:none;transition:opacity .25s ease,transform .35s ease;
+  }
+  .sim-object.is-collected{opacity:.5;filter:saturate(.35);transform:scale(.985)}
+  .sim-object.is-collected .sim-stamp{opacity:1;transform:translateY(-50%) rotate(-9deg) scale(1)}
+  .sim-object.is-survived{animation:survivePulse .6s ease}
+  @keyframes survivePulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(13,113,105,0)}
+    50%{box-shadow:0 0 0 5px rgba(13,113,105,.13)}
+  }
+  .sim-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+  .sim-status{
+    min-height:3.4em;margin-top:14px;padding:12px 14px;border-radius:11px;
+    border:1px solid var(--line);background:rgba(248,242,230,.72);
+    color:var(--ink-2);font-size:.87rem;line-height:1.7;
+  }
+  .sim-status[data-tone="ok"]{border-color:#c6dfd7;background:rgba(220,236,231,.48)}
+  .sim-status[data-tone="warn"]{border-color:#e6cec3;background:rgba(248,227,220,.4)}
+  .sim-status[data-tone="done"]{border-color:#dbc9a5;background:rgba(246,235,205,.45)}
+  .sim-legend{display:flex;flex-wrap:wrap;gap:7px 18px;margin-top:14px;color:var(--faint);font-size:.77rem}
+
+  /* ============================================================
+     8. Myths & practical tips
+     ============================================================ */
+  .myth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .myth{
+    position:relative;padding:20px 22px 19px 49px;
+    border:1px solid var(--line);border-radius:15px;background:rgba(255,253,248,.68);
+  }
+  .myth::before{
+    content:"×";position:absolute;left:19px;top:20px;
+    display:grid;place-items:center;width:21px;height:21px;border-radius:7px;
+    background:var(--coral-soft);color:var(--coral-dark);
+    font-family:var(--mono);font-size:.9rem;font-weight:700;line-height:1;
+  }
+  .myth h3{margin:0 0 5px;font-size:.98rem;line-height:1.5}
+  .myth p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.75}
+  .myth p code{white-space:normal}
+  .tips-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px}
+  .tip{display:flex;gap:13px;align-items:flex-start;padding:4px 0}
+  .tip-num{
+    flex:none;display:inline-grid;place-items:center;width:28px;height:28px;margin-top:2px;
+    border-radius:9px;background:var(--teal-soft);color:var(--teal-dark);
+    font-family:var(--mono);font-size:.68rem;font-weight:600;
+  }
+  .tip h3{margin:0 0 3px;font-size:.96rem}
+  .tip p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.75}
+
+  /* ============================================================
+     9. Bridge: GC × prototype chain
+     ============================================================ */
+  .bridge{
+    position:relative;overflow:hidden;isolation:isolate;
+    padding:80px 0;background:#101914;color:#f2ecdc;
+    border-top:1px solid #26342c;border-bottom:1px solid #26342c;
+  }
+  .bridge::before{
+    content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+    background-image:
+      radial-gradient(circle at 82% 26%, rgba(212,87,63,.2), transparent 28%),
+      radial-gradient(circle at 10% 80%, rgba(13,113,105,.2), transparent 30%),
+      linear-gradient(rgba(245,239,223,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245,239,223,.045) 1px, transparent 1px);
+    background-size:auto,auto,56px 56px,56px 56px;
+    -webkit-mask-image:linear-gradient(180deg,transparent,#000 15%,#000 85%,transparent);
+    mask-image:linear-gradient(180deg,transparent,#000 15%,#000 85%,transparent);
+  }
+  .bridge-kicker{
+    margin:0 0 15px;font-family:var(--mono);font-size:.69rem;font-weight:600;
+    letter-spacing:.13em;color:#ffb6a0;
+  }
+  .bridge h2{
+    margin:0 0 17px;font-family:var(--serif);color:#f7f0df;
+    font-size:clamp(2rem,4.2vw,3.3rem);line-height:1.2;font-weight:700;letter-spacing:-.04em;
+    text-wrap:balance;
+  }
+  .bridge-text{max-width:800px;margin:0 0 24px;color:#c2cdc2;font-size:1.02rem;line-height:1.9}
+  .bridge-text code{color:#ffc0ad;background:rgba(212,87,63,.14);border-color:rgba(255,169,147,.15)}
+  .bridge-chain{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:25px 0 17px}
+  .bridge-node{
+    display:flex;flex-direction:column;gap:1px;
+    padding:8px 13px;border:1px solid rgba(245,239,223,.19);border-radius:10px;
+    background:rgba(255,255,255,.04);
+  }
+  .bridge-node strong{font-family:var(--mono);font-size:.8rem;font-weight:600;color:#f1ead9;line-height:1.4}
+  .bridge-node small{font-family:var(--mono);font-size:.57rem;color:#829587;letter-spacing:.04em;line-height:1.4}
+  .bridge-node.is-alive{border-color:rgba(255,176,153,.36);background:rgba(212,87,63,.11)}
+  .bridge-node.is-end{border-style:dashed;background:transparent}
+  .bridge-node.is-end strong{color:#9bae9f}
+  .bridge-arrow{display:flex;flex-direction:column;align-items:center;gap:1px;color:#7e9283;font-family:var(--mono)}
+  .bridge-arrow span{font-size:1.12rem;line-height:1}
+  .bridge-arrow small{font-size:.5rem;letter-spacing:.01em;line-height:1.3}
+  .bridge-note{max-width:760px;margin:0 0 27px;color:#92a596;font-size:.88rem;line-height:1.8}
+  .bridge-note strong{color:#e7ddc7}
+  .bridge .btn-outline{color:#f2ecdc;border-color:rgba(245,239,223,.23)}
+  .bridge .btn-outline:hover{border-color:rgba(245,239,223,.62);background:rgba(255,255,255,.055)}
+
+  /* ============================================================
+     10. Prototype chain section
+     ============================================================ */
+  #proto{background:transparent}
+  .origin-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:20px;align-items:stretch}
+  .history-card{
+    position:relative;overflow:hidden;
+    padding:28px 29px 25px;border:1px solid var(--line);border-radius:20px;
+    background:linear-gradient(150deg,#fffdf8,#f4ecdd);
+    box-shadow:var(--shadow-sm);
+  }
+  .history-year{
+    position:absolute;right:20px;top:9px;z-index:0;pointer-events:none;
+    font-family:var(--serif);font-size:clamp(4.4rem,8.4vw,7.1rem);line-height:1;
+    letter-spacing:-.07em;color:rgba(24,33,29,.065);
+  }
+  .history-card > *:not(.history-year){position:relative;z-index:1}
+  .history-card h3{margin:0 0 10px;font-size:clamp(1.25rem,2.3vw,1.5rem);line-height:1.4}
+  .history-card p{color:var(--ink-2);font-size:.94rem;line-height:1.82}
+  .history-card p:last-of-type{margin-bottom:15px}
+  .history-foot{display:flex;flex-wrap:wrap;gap:7px 13px;padding-top:14px;border-top:1px dashed var(--line-strong);font-size:.8rem;color:var(--muted)}
+  .history-foot span{display:inline-flex;align-items:center;gap:6px}
+  .history-foot span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--coral)}
+  .influences{
+    padding:27px 28px 23px;border-radius:20px;background:#15221c;color:#e8e0cc;
+    box-shadow:var(--shadow-sm);
+  }
+  .influences .mini-label{background:rgba(255,255,255,.07);color:#9eb2a1}
+  .influences h3{margin:0 0 12px;color:#f4eddc;font-size:1.17rem}
+  .influence{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;padding:13px 0;border-top:1px solid rgba(236,228,207,.11)}
+  .influence-name{font-family:var(--mono);font-size:.78rem;font-weight:600;color:#ffb8a3;letter-spacing:.02em}
+  .influence-text{font-size:.86rem;line-height:1.75;color:#b8c5b9}
+  .influences .influence-note{margin:13px 0 0;font-size:.78rem;line-height:1.7;color:#829587}
+  .design-statement{
+    margin:35px 0 8px;padding:7px 0 7px 27px;border-left:3px solid var(--coral);
+    font-family:var(--serif);font-size:clamp(1.25rem,2.5vw,1.7rem);line-height:1.6;color:#342f27;letter-spacing:-.015em;
+  }
+  .design-statement strong{color:var(--coral-dark)}
+  .purpose-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:21px}
+  .purpose{
+    padding:21px 20px 19px;border:1px solid var(--line);border-radius:16px;
+    background:rgba(255,253,248,.72);box-shadow:var(--shadow-sm);
+    transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+  }
+  .purpose:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow-md)}
+  .purpose-no{display:block;margin-bottom:12px;font-family:var(--serif);font-size:2.1rem;line-height:1;letter-spacing:-.04em;color:rgba(212,87,63,.4)}
+  .purpose h3{margin:0 0 5px;font-size:1rem;line-height:1.45}
+  .purpose p{margin:0;color:var(--muted);font-size:.87rem;line-height:1.72}
+
+  .proto-code{margin-top:4px}
+  .proto-lab{margin-top:22px}
+  .toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:.79rem;color:var(--ink-2)}
+  .toggle input{position:absolute;opacity:0;width:1px;height:1px}
+  .toggle .track{
+    position:relative;flex:none;width:34px;height:20px;border-radius:99px;
+    background:#c9bda7;transition:background .2s ease;
+  }
+  .toggle .track::after{
+    content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;
+    background:#fffdf8;box-shadow:0 1px 3px rgba(24,33,29,.22);transition:transform .2s ease;
+  }
+  .toggle input:checked + .track{background:var(--teal)}
+  .toggle input:checked + .track::after{transform:translateX(14px)}
+  .toggle input:focus-visible + .track{outline:3px solid rgba(46,87,190,.35);outline-offset:3px}
+  .query-bar{
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    margin:0 0 18px;padding-top:17px;border-top:1px solid var(--line);
+  }
+  .query-label{font-family:var(--mono);font-size:.73rem;color:var(--muted);margin-right:2px}
+  .query-btn{
+    appearance:none;cursor:pointer;
+    padding:7px 11px;border:1px solid var(--line-strong);border-radius:8px;
+    background:var(--surface);color:var(--ink);
+    font-family:var(--mono);font-size:.74rem;line-height:1.3;
+    transition:transform .16s ease,border-color .16s ease,background .16s ease,color .16s ease;
+  }
+  .query-btn:hover{transform:translateY(-1px);border-color:var(--coral);color:var(--coral-dark)}
+  .query-btn.active{background:var(--ink);border-color:var(--ink);color:#fff8ea}
+  .query-toggle{margin-left:auto}
+  .chain-caption{
+    display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;
+    margin-bottom:5px;font-family:var(--mono);font-size:.63rem;color:var(--faint);letter-spacing:.03em;
+  }
+  .chain{display:flex;align-items:stretch;overflow-x:auto;padding:5px 2px 12px;margin:0 -2px}
+  .chain-node{
+    position:relative;flex:1 1 0;min-width:133px;
+    padding:15px 13px 13px;border:1px solid var(--line);border-radius:14px;
+    background:#f7f1e5;
+    transition:opacity .2s ease,transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease;
+  }
+  .chain-node::before{
+    content:"";position:absolute;left:13px;right:13px;top:0;height:3px;
+    border-radius:0 0 3px 3px;background:var(--node-accent,var(--line-strong));
+  }
+  .chain-node[data-node="dog"]{--node-accent:var(--coral)}
+  .chain-node[data-node="mammal"]{--node-accent:var(--teal)}
+  .chain-node[data-node="animal"]{--node-accent:#c09125}
+  .chain-node[data-node="objectProto"]{--node-accent:#5970bd}
+  .chain-node[data-node="null"]{
+    flex:0 0 84px;min-width:84px;display:flex;flex-direction:column;justify-content:center;
+    background:transparent;border-style:dashed;border-color:var(--line-strong);padding:12px;
+  }
+  .chain-node[data-node="null"]::before{display:none}
+  .chain-node[data-node="null"] .node-name{color:var(--muted);font-size:.88rem}
+  .node-head{display:flex;align-items:flex-start;justify-content:space-between;gap:7px;margin-bottom:7px}
+  .node-kind{font-family:var(--mono);font-size:.58rem;font-weight:500;letter-spacing:.04em;color:var(--faint);text-transform:uppercase;line-height:1.4}
+  .node-name{font-family:var(--mono);font-size:.8rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere;line-height:1.4}
+  .props{display:flex;flex-direction:column;gap:5px;margin:8px 0 0;padding:0;list-style:none}
+  .props li{
+    padding:4px 6px;border-radius:6px;background:rgba(24,33,29,.045);
+    font-family:var(--mono);font-size:.67rem;line-height:1.45;color:#33473c;
+    overflow-wrap:anywhere;
+  }
+  .props li code{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;white-space:normal}
+  .props li.added{background:rgba(13,113,105,.13);color:var(--teal-dark);animation:addedProp .35s ease}
+  .props li.more{background:transparent;padding:0 3px;color:var(--faint)}
+  @keyframes addedProp{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+  .chain-arrow{
+    display:flex;flex:none;flex:0 0 37px;align-items:center;justify-content:center;
+    color:#b4a68f;font-size:1.18rem;line-height:1;
+  }
+  .chain-node.checking{
+    border-color:var(--gold);
+    box-shadow:0 0 0 3px rgba(181,130,29,.13);
+    animation:checkingPulse .45s ease infinite alternate;
+  }
+  @keyframes checkingPulse{from{box-shadow:0 0 0 2px rgba(181,130,29,.08)}to{box-shadow:0 0 0 5px rgba(181,130,29,.16)}}
+  .chain-node.passed{opacity:.55;background:#f2ebdd}
+  .chain-node.found{
+    border-color:#7bb3a3;background:#fffaf0;
+    box-shadow:0 0 0 3px rgba(13,113,105,.13);
+    transform:translateY(-2px);
+  }
+  .chain-node.found::after{
+    content:"找到";position:absolute;right:9px;top:9px;
+    padding:2px 6px;border-radius:99px;background:var(--teal);color:#fff9eb;
+    font-family:var(--mono);font-size:.56rem;font-weight:600;letter-spacing:.03em;line-height:1.5;
+  }
+  .lookup-panel{
+    min-height:108px;margin-top:3px;padding:17px 18px;border:1px solid var(--line);border-radius:15px;
+    background:#f8f2e6;
+  }
+  .lookup-idle{margin:0;color:var(--muted);font-size:.89rem;line-height:1.75}
+  .lookup-answer{animation:resultIn .25s ease}
+  .lookup-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+  .lookup-badge{
+    display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;
+    font-family:var(--mono);font-size:.62rem;font-weight:600;letter-spacing:.03em;
+  }
+  .lookup-badge.ok{background:var(--teal-soft);color:var(--teal-dark)}
+  .lookup-badge.miss{background:var(--coral-soft);color:var(--coral-dark)}
+  .lookup-query{font-family:var(--mono);font-size:.79rem;color:var(--ink-2)}
+  .lookup-steps{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 10px;font-family:var(--mono);font-size:.68rem;line-height:1.5}
+  .step-pill{padding:3px 7px;border-radius:6px;background:#eee5d5;color:var(--ink-2)}
+  .step-pill.found{background:var(--teal);color:#fff9eb}
+  .step-pill.miss{color:var(--faint)}
+  .lookup-arrow{color:var(--faint)}
+  .lookup-detail{margin:0;font-size:.88rem;line-height:1.76;color:var(--ink-2)}
+  .lookup-detail code{white-space:normal}
+  .lab-footnote{margin:16px 0 0;padding-top:14px;border-top:1px dashed var(--line-strong);color:var(--muted);font-size:.83rem;line-height:1.75}
+
+  .table-hint{display:none;margin:12px 0 -7px;text-align:right;font-family:var(--mono);font-size:.65rem;letter-spacing:.02em;color:var(--faint)}
+  @media (max-width:820px){.table-hint{display:block}}
+  .table-wrap{margin-top:19px;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm)}
+  .proto-table{width:100%;min-width:760px;border-collapse:collapse;font-size:.88rem}
+  .proto-table th{
+    padding:13px 17px;border-bottom:1px solid var(--line);
+    background:#f6efe2;text-align:left;vertical-align:bottom;
+    font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;
+  }
+  .proto-table td{padding:15px 17px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink-2);line-height:1.76}
+  .proto-table tr:last-child td{border-bottom:0}
+  .proto-table td:first-child{white-space:nowrap}
+  .proto-table td:first-child code{font-weight:600}
+  .proto-table code{white-space:nowrap}
+
+  .construction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+  .mechanism-card{
+    display:flex;flex-direction:column;min-width:0;
+    padding:23px 23px 22px;border:1px solid var(--line);border-radius:18px;
+    background:rgba(255,253,248,.78);box-shadow:var(--shadow-sm);
+  }
+  .mechanism-card h3{margin:0 0 7px;font-size:1.13rem}
+  .mechanism-card > p{margin:0 0 13px;color:var(--muted);font-size:.88rem;line-height:1.74}
+  .mechanism-card .code-card{border-radius:13px;margin:2px 0 15px;box-shadow:none}
+  .mechanism-card .code-card pre{padding:16px 17px;font-size:.75rem;line-height:1.78}
+  .new-steps{counter-reset:step;display:grid;gap:7px;margin:0 0 14px;padding:0;list-style:none}
+  .new-steps li{position:relative;padding-left:30px;counter-increment:step;color:var(--ink-2);font-size:.87rem;line-height:1.68}
+  .new-steps li::before{
+    content:counter(step);position:absolute;left:0;top:.11em;
+    display:grid;place-items:center;width:21px;height:21px;border-radius:6px;
+    background:var(--ink);color:#f7f0df;font-family:var(--mono);font-size:.63rem;font-weight:600;
+  }
+  .mechanism-note{margin:0;padding-top:13px;border-top:1px dashed var(--line-strong);font-size:.82rem;line-height:1.72;color:var(--muted)}
+  .class-callout{
+    margin-top:auto;padding:12px 13px;border-radius:10px;
+    background:rgba(13,113,105,.065);border:1px solid rgba(13,113,105,.13);
+  }
+  .class-callout code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:0;border:0;background:none;color:var(--teal-dark);font-size:.74rem;line-height:1.7}
+
+  .pitfalls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:20px}
+  .pitfall{padding:18px 19px 17px;border:1px solid var(--line);border-left:3px solid var(--pc,var(--coral));border-radius:0 14px 14px 0;background:rgba(255,253,248,.67)}
+  .pitfall:nth-child(2){--pc:var(--gold)}
+  .pitfall:nth-child(3){--pc:var(--teal)}
+  .pitfall h3{margin:0 0 5px;font-size:.95rem;line-height:1.5}
+  .pitfall p{margin:0;color:var(--muted);font-size:.86rem;line-height:1.74}
+
+  .tradeoffs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+  .tradeoff{padding:23px 24px 22px;border:1px solid var(--line);border-radius:17px;background:rgba(255,253,248,.7)}
+  .tradeoff h3{display:flex;align-items:center;gap:9px;margin:0;font-size:1.04rem}
+  .tradeoff h3::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot,var(--teal));box-shadow:0 0 0 4px color-mix(in srgb,var(--dot,var(--teal)) 13%,transparent)}
+  .tradeoff.good{--dot:var(--teal)}
+  .tradeoff.cost{--dot:var(--coral)}
+  .tradeoff ul{display:grid;gap:8px;margin:13px 0 0;padding:0;list-style:none}
+  .tradeoff li{position:relative;padding-left:18px;color:var(--ink-2);font-size:.88rem;line-height:1.72}
+  .tradeoff li::before{content:"";position:absolute;left:0;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--dot,var(--teal))}
+
+  /* ============================================================
+     11. Finale, quiz & footer
+     ============================================================ */
+  .finale{
+    position:relative;overflow:hidden;isolation:isolate;
+    padding:88px 0;background:#101813;color:#f2ecdc;
+    border-bottom:1px solid #26342c;
+  }
+  .finale::before{
+    content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+    background-image:
+      radial-gradient(circle at 88% 12%, rgba(212,87,63,.19), transparent 28%),
+      radial-gradient(circle at 8% 92%, rgba(13,113,105,.2), transparent 30%),
+      linear-gradient(rgba(245,239,223,.04) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(245,239,223,.04) 1px,transparent 1px);
+    background-size:auto,auto,64px 64px,64px 64px;
+    -webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 90%,transparent);
+    mask-image:linear-gradient(180deg,transparent,#000 12%,#000 90%,transparent);
+  }
+  .finale-head{max-width:870px;margin-bottom:32px}
+  .finale-head .kicker--light{color:#ffb6a0}
+  .finale-head .kicker--light .kicker-num{background:rgba(212,87,63,.14);border-color:rgba(255,183,163,.24)}
+  .finale-head h2{
+    margin:0 0 16px;font-family:var(--serif);color:#f7f0df;
+    font-size:clamp(2rem,4.2vw,3.35rem);line-height:1.2;font-weight:700;letter-spacing:-.04em;text-wrap:balance;
+  }
+  .finale-head p{max-width:760px;margin:0;color:#bdc8bd;font-size:1.01rem;line-height:1.87}
+  .finale-head code{color:#ffc0ad;background:rgba(212,87,63,.14);border-color:rgba(255,169,147,.15)}
+  .takeaways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+  .takeaway{
+    padding:22px 22px 21px;border:1px solid rgba(245,239,223,.15);border-radius:17px;
+    background:rgba(255,255,255,.04);
+  }
+  .takeaway-no{display:block;margin-bottom:10px;font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.08em;color:#e9b064}
+  .takeaway h3{margin:0 0 6px;font-family:var(--serif);font-size:1.2rem;line-height:1.45;color:#f5eedd}
+  .takeaway p{margin:0;color:#b6c3b9;font-size:.88rem;line-height:1.8}
+  .takeaway code{color:#ffc0ad;background:rgba(212,87,63,.13);border-color:rgba(255,169,147,.14);white-space:normal}
+  .interview{
+    margin-top:27px;padding:24px 27px 25px;border:1px solid rgba(245,239,223,.16);border-radius:18px;
+    background:rgba(255,255,255,.045);
+  }
+  .interview-label{
+    display:inline-flex;align-items:center;gap:8px;margin-bottom:12px;
+    font-family:var(--mono);font-size:.65rem;font-weight:600;letter-spacing:.1em;color:#e8ae4a;text-transform:uppercase;
+  }
+  .interview-label::before{content:"";width:20px;height:1px;background:rgba(232,174,74,.55)}
+  .interview blockquote{margin:0;color:#e9e2d2;font-family:var(--serif);font-size:clamp(1rem,1.7vw,1.16rem);line-height:1.9}
+  .interview blockquote code{color:#ffc0ad;background:rgba(212,87,63,.13);border-color:rgba(255,169,147,.14);white-space:normal}
+
+  #quiz{background:linear-gradient(180deg,rgba(255,253,248,.45),rgba(243,238,227,.15));border-bottom:0}
+  .quiz-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:30px}
+  .quiz-head .section-head{margin-bottom:0}
+  .scoreboard{
+    display:flex;align-items:center;gap:11px;flex:none;
+    padding:11px 18px;border:1px solid var(--line);border-radius:99px;
+    background:var(--surface);box-shadow:var(--shadow-sm);
+  }
+  .scoreboard strong{font-family:var(--serif);font-size:1.68rem;line-height:1;color:var(--teal-dark)}
+  .scoreboard span{font-size:.75rem;color:var(--muted);line-height:1.45;white-space:nowrap}
+  .quiz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;align-items:start}
+  .q-card{
+    padding:21px 21px 19px;border:1px solid var(--line);border-radius:17px;
+    background:var(--surface);box-shadow:var(--shadow-sm);
+  }
+  .q-head{display:flex;align-items:flex-start;gap:11px}
+  .q-num{
+    flex:none;display:inline-grid;place-items:center;width:29px;height:29px;border-radius:9px;
+    background:var(--surface-3);color:var(--ink-2);font-family:var(--mono);font-size:.68rem;font-weight:600;
+  }
+  .q-text{margin:1px 0 0;font-size:.95rem;font-weight:650;line-height:1.68;color:var(--ink)}
+  .q-text code{white-space:normal}
+  .q-code{
+    margin:12px 0 0;padding:11px 13px;overflow-x:auto;border-radius:10px;
+    background:#17221c;color:#dbe6da;font-family:var(--mono);font-size:.72rem;line-height:1.7;white-space:pre;
+  }
+  .options{display:grid;gap:7px;margin-top:13px}
+  .option{
+    width:100%;padding:10px 12px;text-align:left;cursor:pointer;
+    border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);
+    font-family:var(--sans);font-size:.86rem;line-height:1.65;
+    transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+  }
+  .option:hover:not(:disabled){border-color:rgba(212,87,63,.52);background:#fff9ed}
+  .option:disabled{cursor:default;opacity:1}
+  .option.correct{border-color:#7bb3a3;background:rgba(220,236,231,.78);color:#11483f;box-shadow:inset 3px 0 0 var(--teal)}
+  .option.wrong{border-color:#dd9d8e;background:rgba(248,227,220,.84);color:#7b2d20;box-shadow:inset 3px 0 0 var(--coral)}
+  .option.reveal-correct{border-color:#7bb3a3;background:rgba(220,236,231,.55);box-shadow:inset 3px 0 0 var(--teal)}
+  .explain{
+    margin-top:12px;padding:11px 13px;border-left:3px solid var(--gold);border-radius:0 9px 9px 0;
+    background:rgba(246,235,205,.5);font-size:.83rem;line-height:1.75;color:var(--ink-2);
+    animation:resultIn .25s ease;
+  }
+  .explain strong{color:var(--ink)}
+  .quiz-bottom{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:22px}
+  .quiz-summary{font-size:.89rem;color:var(--ink-2)}
+  .finale code{white-space:normal}
+
+  .footer{background:#0b120e;color:#8fa496;padding:31px 0 34px;border-top:1px solid rgba(245,239,223,.09)}
+  .footer .wrap{display:flex;flex-direction:column;gap:13px}
+  .footer-top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px 30px;flex-wrap:wrap}
+  .footer-brand{font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.1em;color:#b0c1b3}
+  .footer-links{display:flex;flex-wrap:wrap;gap:7px 17px}
+  .footer a{color:#d6c9b0;font-size:.78rem;text-underline-offset:3px;text-decoration-color:rgba(214,201,176,.35)}
+  .footer a:hover{color:#fff4df;text-decoration-color:rgba(255,244,223,.7)}
+  .footer-note{margin:0;color:#6f8375;font-size:.75rem;line-height:1.75;max-width:850px}
+
+  /* ============================================================
+     12. Responsive (part 2)
+     ============================================================ */
+  @media (max-width:1020px){
+    .purpose-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .construction-grid{grid-template-columns:1fr}
+    .quiz-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:900px){
+    .origin-grid{grid-template-columns:1fr}
+    .bridge{padding:68px 0}
+    .finale{padding:72px 0}
+    .pitfalls{grid-template-columns:1fr}
+    .tradeoffs{grid-template-columns:1fr}
+    .takeaways{grid-template-columns:1fr}
+    .chain{flex-direction:column;overflow:visible;padding-bottom:3px}
+    .chain-node{min-width:0;flex:none}
+    .chain-node[data-node="null"]{flex:none;min-width:0;min-height:62px}
+    .chain-arrow{flex:0 0 30px;width:100%}
+    .chain-arrow span{display:inline-block;transform:rotate(90deg)}
+    .query-toggle{margin-left:0}
+  }
+  @media (max-width:680px){
+    .purpose-grid{grid-template-columns:1fr}
+    .bridge-chain{align-items:flex-start;gap:5px}
+    .bridge-arrow{flex:0 0 28px;height:44px;justify-content:center}
+    .bridge-arrow small{display:none}
+    .bridge-node{padding:7px 10px}
+    .bridge-node strong{font-size:.74rem}
+    .history-card,.influences{padding:22px 19px}
+    .influences{padding-bottom:19px}
+    .influence{grid-template-columns:68px minmax(0,1fr);gap:9px}
+    .query-bar{padding-top:15px}
+    .query-toggle{margin-left:0}
+    .lookup-panel{padding:14px}
+    .mechanism-card{padding:19px 17px}
+    .mechanism-card .code-card pre{font-size:.7rem;padding:14px}
+    .q-card{padding:18px 16px 17px}
+    .scoreboard{padding:9px 15px}
+    .quiz-head{gap:17px}
+    .finale{padding:62px 0}
+    .interview{padding:19px 18px}
+    .footer{padding:25px 0 28px}
+    .q-code{font-size:.68rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .chain-node.checking{animation:none}
+    .art-balloon,.art-spark{animation:none}
+  }
+
+  /* ============================================================
+     12. Responsive (part 1)
+     ============================================================ */
+
+  /* ============================================================
+     12. Responsive
+     ============================================================ */
+  @media (max-width:1020px){
+    .hero-grid{grid-template-columns:minmax(0,1fr) minmax(320px,.75fr);gap:22px;padding:58px 0 54px}
+    .hero h1{font-size:clamp(2.8rem,6.4vw,4.7rem)}
+    .answer-grid{grid-template-columns:1fr}
+    .answer-code{position:static}
+    .scope-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .scope-code{font-size:.69rem}
+  }
+  @media (max-width:900px){
+    .section{padding:76px 0}
+    .hero-grid{grid-template-columns:1fr;gap:32px}
+    .hero-copy{max-width:700px}
+    .hero-art{justify-self:center;width:min(100%,440px);margin-top:2px}
+    .gc-principle{grid-template-columns:1fr}
+    .gc-steps{grid-template-columns:1fr}
+    .engine-grid{grid-template-columns:1fr}
+    .scope-grid{grid-template-columns:1fr}
+    .scope-code{font-size:.76rem}
+    .sim-flow{grid-template-columns:1fr;}
+    .sim-arrow{flex-direction:row;min-height:34px;gap:9px}
+    .sim-arrow-glyph{transform:rotate(90deg)}
+    .answer-key{flex-direction:column;gap:9px}
+    .three-things{grid-template-columns:1fr}
+    .thing{padding:19px 0}
+    .thing + .thing{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+    .myth-grid,.tips-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:680px){
+    .wrap{width:calc(100% - 32px)}
+    .section{padding:62px 0}
+    .hero-top{padding:17px 0;align-items:flex-start;gap:12px;flex-direction:column}
+    .hero-meta{font-size:.62rem;letter-spacing:.08em}
+    .hero-grid{padding:44px 0 42px}
+    .hero-lead{font-size:.98rem}
+    .hero-actions{gap:8px}
+    .hero h1{font-size:clamp(2.55rem,13vw,3.75rem)}
+    .hero-foot{gap:6px 16px;font-size:.65rem;padding-bottom:19px}
+    .toc-label{display:none}
+    .toc .wrap{padding-top:8px;padding-bottom:8px}
+    .section-head{margin-bottom:30px}
+    .section-head h2{font-size:clamp(1.85rem,8.6vw,2.55rem);line-height:1.25}
+    .section-lead{font-size:.98rem}
+    .verdict{padding:17px 17px 16px 20px}
+    .lab{padding:18px 16px;border-radius:19px}
+    .lab-head{margin-bottom:18px}
+    .sim-panel{padding:16px}
+    .gc-quote{padding:24px 20px 24px 28px;margin-top:30px}
+    .gc-quote::before{left:8px}
+    .engine-block{padding:19px 17px}
+    .answer-key{padding:17px 18px}
+    .code-card pre{font-size:.78rem;padding:18px}
+    .query-bar{gap:7px}
+    .lookup-panel{padding:15px}
+    .btn{padding:11px 15px}
+  }
+  @media (max-width:420px){
+    .hero-actions{flex-direction:column;align-items:stretch}
+    .hero-actions .btn{width:100%}
+    .brand{font-size:.71rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+<div id="progress" aria-hidden="true"></div>
+
+<!-- ============================================================
+     HERO
+     ============================================================ -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="hero-top">
+      <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>JS 基础复盘 · 浏览器篇</a>
+      <span class="hero-meta">PROTOTYPE × GARBAGE COLLECTION</span>
+    </div>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">一个看似简单的问题</p>
+        <h1>一个 <span class="null-word">null</span><br>引发的追问</h1>
+        <p class="hero-lead">在浏览器里写下 <code>var a = null</code>，浏览器会把 <code>a</code> 变量垃圾回收掉吗？沿着这个问题，我们把垃圾回收与原型链一次讲透。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#answer">先看结论</a>
+          <a class="btn btn-outline" href="#gc">从头拆解</a>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 500 470" role="presentation" focusable="false">
+          <defs>
+            <radialGradient id="heroHalo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#d4573f" stop-opacity=".30"/>
+              <stop offset="60%" stop-color="#0d7169" stop-opacity=".11"/>
+              <stop offset="100%" stop-color="#0d7169" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="balloonFill" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#f19579"/>
+              <stop offset="50%" stop-color="#d95c44"/>
+              <stop offset="100%" stop-color="#a9342b"/>
+            </linearGradient>
+            <linearGradient id="heroTextFade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#f6efdf"/>
+              <stop offset="100%" stop-color="#f6efdf" stop-opacity=".6"/>
+            </linearGradient>
+          </defs>
+          <circle cx="308" cy="218" r="210" fill="url(#heroHalo)"/>
+          <circle cx="344" cy="194" r="168" fill="none" stroke="rgba(245,239,223,.11)" stroke-width="1" stroke-dasharray="2 11"/>
+          <path d="M50 44 H455" stroke="rgba(245,239,223,.08)" stroke-width="1" stroke-dasharray="1 9"/>
+
+          <!-- sparkles -->
+          <g fill="#f6d4a0">
+            <circle class="art-spark" cx="458" cy="116" r="2.5"/>
+            <circle class="art-spark" cx="451" cy="322" r="1.8"/>
+            <circle class="art-spark" cx="222" cy="66" r="1.7"/>
+          </g>
+
+          <!-- root -->
+          <g>
+            <rect x="20" y="58" width="164" height="82" rx="16" fill="#15221c" stroke="#415849"/>
+            <text x="40" y="84" fill="#91a795" font-size="10.5" font-weight="600" letter-spacing="1.8" class="svg-mono">GC ROOT</text>
+            <text x="40" y="116" fill="#f6efdf" font-size="27" font-weight="600">window</text>
+            <circle cx="163" cy="75" r="4.5" fill="#e3b85f"/>
+          </g>
+          <path d="M102 140 V 168" fill="none" stroke="#788f80" stroke-width="1.2" stroke-dasharray="3 5"/>
+          <g>
+            <rect x="24" y="168" width="156" height="45" rx="12" fill="#2b1f1b" stroke="#8d493c"/>
+            <text x="102" y="197" text-anchor="middle" fill="#ffc0ad" font-size="16" font-weight="600" class="svg-mono">a = null</text>
+          </g>
+          <text x="102" y="242" text-anchor="middle" fill="#9baf9f" font-size="12">这根线，不再指向对象</text>
+
+          <!-- broken old link -->
+          <path d="M102 256 C 141 300 189 316 254 321" fill="none" stroke="#6a8172" stroke-width="1.2" stroke-dasharray="2 6"/>
+          <g transform="translate(190 289)">
+            <circle cx="0" cy="0" r="11" fill="#14201a" stroke="#8d493c"/>
+            <path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="#ffb09c" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+
+          <!-- floating former referent -->
+          <g class="art-balloon">
+            <ellipse cx="329" cy="189" rx="93" ry="108" fill="url(#balloonFill)" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/>
+            <ellipse cx="293" cy="139" rx="31" ry="43" fill="rgba(255,255,255,.14)" transform="rotate(-25 293 139)"/>
+            <path d="M329 297 L316 316 H342 Z" fill="#9e3028"/>
+            <path d="M329 316 C 322 338 335 354 325 382" fill="none" stroke="#e9cdb1" stroke-width="2" stroke-linecap="round"/>
+            <path d="M320 361 L334 367" stroke="#ffc0ad" stroke-width="2" stroke-linecap="round"/>
+            <path d="M327 372 L340 364" stroke="#ffc0ad" stroke-width="2" stroke-linecap="round"/>
+            <text x="329" y="178" text-anchor="middle" fill="#fff8ee" font-size="21" font-weight="700">旧对象</text>
+            <text x="329" y="205" text-anchor="middle" fill="rgba(255,248,238,.78)" font-size="12" class="svg-mono">{ data: … }</text>
+            <text x="329" y="229" text-anchor="middle" fill="rgba(255,248,238,.58)" font-size="11">只是少了一根线</text>
+          </g>
+
+          <!-- note -->
+          <g>
+            <rect x="250" y="397" width="230" height="48" rx="13" fill="rgba(18,29,23,.86)" stroke="rgba(245,239,223,.17)"/>
+            <circle cx="274" cy="421" r="5" fill="#e3b85f"/>
+            <text x="288" y="425" fill="#eae1cc" font-size="12">可回收 ≠ 马上被回收</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="hero-foot" aria-label="课程信息">
+      <span><b>约 12 分钟</b> 阅读</span>
+      <span><b>2 个</b> 互动实验</span>
+      <span><b>6 道</b> 自测题</span>
+      <span><b>1 条</b> 问题主线</span>
+    </div>
+  </div>
+</header>
+
+<!-- ============================================================
+     TOC
+     ============================================================ -->
+<nav class="toc" aria-label="课程目录">
+  <div class="wrap">
+    <span class="toc-label">目录</span>
+    <a href="#answer">先给结论</a>
+    <a href="#gc">垃圾回收</a>
+    <a href="#gc-lab">可达实验</a>
+    <a href="#proto">原型链</a>
+    <a href="#proto-lab">查找实验</a>
+    <a href="#recap">复盘</a>
+    <a href="#quiz">自测</a>
+    <a class="toc-top" href="#top" aria-label="回到顶部">↑ 顶部</a>
+  </div>
+</nav>
+
+<main id="main">
+
+<!-- ============================================================
+     ANSWER
+     ============================================================ -->
+<section class="section" id="answer">
+  <div class="wrap">
+    <header class="section-head">
+      <div class="kicker"><span class="kicker-num">00</span>先把问题问准</div>
+      <h2>赋值为 <code>null</code>，不等于让变量消失</h2>
+      <p class="section-lead">先别急着背“会”或“不会”。这个问题里其实混着三个角色：<strong>变量绑定</strong>、<strong>null 这个值</strong>，以及 <strong>a 原来指向的对象</strong>。把角色拆开，答案就清楚了。</p>
+    </header>
+
+    <div class="answer-grid">
+      <div class="code-card answer-code">
+        <div class="code-head">
+          <span class="code-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="code-title">global.js · 页面顶层普通脚本</span>
+        </div>
+<pre><code><span class="tok-key">var</span> a = <span class="tok-key">null</span>;
+
+window.a;        <span class="tok-com">// null</span>
+<span class="tok-str">'a'</span> <span class="tok-key">in</span> window;   <span class="tok-com">// true：属性还在</span></code></pre>
+        <div class="code-note">在浏览器控制台或普通 <code>&lt;script&gt;</code> 顶层，<code>var a</code> 会变成全局对象上的属性。把值改成 <code>null</code>，并不会把这个属性删掉。</div>
+      </div>
+
+      <div class="verdict-list">
+        <article class="verdict verdict--no">
+          <div class="verdict-head">
+            <span class="verdict-label">绑定 a</span>
+            <span class="verdict-mark">不会被回收</span>
+          </div>
+          <h3>变量“a”还好好地挂在 window 上</h3>
+          <p>全局对象是 GC 的根。属性 <code>a</code> 从根出发就能到达，所以它不会因为赋了 <code>null</code> 而消失。你只是把它的值从“某对象的引用”改写成了原始值 <code>null</code>。</p>
+        </article>
+        <article class="verdict verdict--none">
+          <div class="verdict-head">
+            <span class="verdict-label">值 null</span>
+            <span class="verdict-mark">不是待回收对象</span>
+          </div>
+          <h3>null 本身不是堆上的气球</h3>
+          <p><code>null</code> 是语言内置的原始值，表示“这里没有对象”。它没有需要被清扫的对象内存，也不是被 <code>a</code> “牵着”的一个堆对象。</p>
+        </article>
+        <article class="verdict verdict--maybe">
+          <div class="verdict-head">
+            <span class="verdict-label">原来指向的对象</span>
+            <span class="verdict-mark">可能被回收</span>
+          </div>
+          <h3>它只是失去了这一根线，还不一定失去全部</h3>
+          <p>如果是 <code>var a = { ... }</code> 再执行 <code>a = null</code>，只要没有其他从根可达的引用，这个对象才进入“可回收”状态。注意：是<strong>可回收</strong>，不是<strong>立刻回收</strong>。</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="answer-key">
+      <span class="key-label">一句话</span>
+      <p>赋值为 <code>null</code> 是松开一根线，不是请来清洁工。变量还在不在，看它的作用域；对象会不会被回收，看它还有没有从根可达的路径。</p>
+    </div>
+
+    <div class="three-things" aria-label="三个容易混淆的概念">
+      <div class="thing">
+        <span class="thing-no">01 / 绑定</span>
+        <h3>变量是名字，也是存放引用的槽位</h3>
+        <p>它生活在某个作用域环境里。GC 通常关心的是“这个环境还可不可达”，而不是“名字本身有没有被回收”。</p>
+      </div>
+      <div class="thing">
+        <span class="thing-no">02 / 值</span>
+        <h3>null 是一个原始值</h3>
+        <p>它和数字、布尔值一样，不是堆上的对象。变量里装的可以是原始值，也可以是指向对象的引用。</p>
+      </div>
+      <div class="thing">
+        <span class="thing-no">03 / 对象</span>
+        <h3>对象才可能是垃圾</h3>
+        <p>对象是堆上的一块数据。只有当没有任何根能沿引用走到它时，才会成为这一轮 GC 的候选。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     GC
+     ============================================================ -->
+<section class="section" id="gc">
+  <div class="wrap">
+    <header class="section-head">
+      <div class="kicker"><span class="kicker-num">01</span>垃圾回收</div>
+      <h2>GC 不问“你还有用吗”，<br>只问“从根出发能走到吗”</h2>
+      <p class="section-lead">浏览器里的 JavaScript 引擎靠一套“可达性”规则决定对象去留。理解这一条，比背下算法名字更重要。</p>
+    </header>
+
+    <div class="gc-principle">
+      <article class="principle-card principle-card--root">
+        <span class="mini-label">起点</span>
+        <h3>根（Root）</h3>
+        <p>GC 从这里出发，沿引用去找还活着的对象。只要某个对象能被根“走到”，它就必须留下。</p>
+        <div class="root-chips">
+          <span class="root-chip">全局对象 window</span>
+          <span class="root-chip">调用栈上的局部变量</span>
+          <span class="root-chip">闭包环境</span>
+          <span class="root-chip">等待执行的回调 / 定时器</span>
+        </div>
+        <p>真实引擎还会把浏览器内部引用、执行上下文等纳入根集合；不同实现细节略有差异，但思路一致。</p>
+      </article>
+
+      <article class="principle-card principle-card--reach">
+        <span class="mini-label">判断</span>
+        <h3>可达（Reachable）</h3>
+        <p>从根出发，沿属性、数组元素、闭包变量、<code>[[Prototype]]</code> 等引用边走边标记；能走到的对象留下。</p>
+        <div class="reach-demo" aria-hidden="true">
+          <div class="reach-row stay">
+            <span class="row-path">根 → dog → mammal</span>
+            <span class="row-state">存活</span>
+          </div>
+          <div class="reach-row gone">
+            <span class="row-path">根 ✕ 没有线的旧对象</span>
+            <span class="row-state">可回收</span>
+          </div>
+        </div>
+        <p>走不到的对象，才有资格进入下一轮清扫。</p>
+      </article>
+    </div>
+
+    <div class="gc-quote">
+      <p>GC 不懂业务上的“没用了”，<br>只懂图上的“到不了”。<span class="quote-tail">所以，别用业务直觉猜测垃圾回收；要问：从根出发，还有没有路径？</span></p>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">1.1</span>一轮 GC 的简化流程</div>
+      <h3>标记、清扫、整理</h3>
+      <p>不是读了 <code>a = null</code> 就立刻启动，而是引擎认为“该收一收了”的时候，才按这套思路运行。</p>
+    </div>
+    <div class="gc-steps">
+      <article class="gc-step">
+        <span class="step-no">01</span>
+        <h3>从根开始标记</h3>
+        <p>从根集合出发，沿引用遍历整个对象图；能走到的对象都会被打上“存活”标记。</p>
+      </article>
+      <article class="gc-step">
+        <span class="step-no">02</span>
+        <h3>清扫未标记对象</h3>
+        <p>没有被标记的对象，意味着从根不可达；它们占用的内存会被回收，供后续分配复用。</p>
+      </article>
+      <article class="gc-step">
+        <span class="step-no">03</span>
+        <h3>整理与压缩</h3>
+        <p>视引擎与代际策略而定：把存活对象挪得更紧凑，减少内存碎片，并更新引用地址。</p>
+      </article>
+    </div>
+
+    <div class="engine-block">
+      <div class="engine-head">
+        <h3>真实引擎，比教科书多做了几步</h3>
+        <span>以主流现代 JS 引擎的通用思路为例</span>
+      </div>
+      <div class="engine-grid">
+        <div class="engine-item">
+          <h4>分代回收</h4>
+          <p>大多数对象都熬不过新生代。新生代（Young Generation）存放新创建的对象，先用复制式 Scavenge 回收；熬过若干轮回收的少数对象才会晋升到老生代（Old Generation），之后用更昂贵的标记—压缩等策略、以更低的频率处理。</p>
+        </div>
+        <div class="engine-item">
+          <h4>增量与并发</h4>
+          <p>标记、清扫会被拆成小步，甚至与 JavaScript 并发进行，尽量避免一次长时间的“卡住页面”。</p>
+        </div>
+        <div class="engine-item">
+          <h4>标记—压缩</h4>
+          <p>老生代常会移动、压缩存活对象，减少碎片；移动之后还要更新各处引用，保证对象图仍然正确。</p>
+        </div>
+      </div>
+      <p class="engine-foot">V8、SpiderMonkey、JavaScriptCore 的具体算法和触发时机不同；共同点是：用可达性判定去留，用工程手段降低停顿与开销。GC 什么时候来、来多久，从来不是一个语言语法能保证的事；语言也没有提供从 JavaScript 里强制立即回收的标准 API。</p>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-mark">代</span>
+      <p><strong>对象没有真实年龄。</strong>分代里的“年龄”通常按它熬过了几轮 GC 来计算：<strong>新生代</strong>（Young Generation，V8 里常称 New Space）是新对象区；<strong>老生代</strong>（Old Generation，V8 里常称 Old Space）是多次存活、被晋升后的对象区。所谓“年轻时代”只是拟人化的说法，不是第三块内存区域。</p>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">1.2</span>a 的绑定住在哪儿？</div>
+      <h3>同样赋 null，结论取决于作用域</h3>
+      <p>关键不在赋值动作，而在 <code>a</code> 这个绑定的“家”在哪里、还有谁找得到它。</p>
+    </div>
+    <div class="scope-grid">
+      <article class="scope-card scope-card--global">
+        <span class="scope-kind">普通脚本顶层 / 控制台</span>
+        <h3>绑定挂在全局对象上</h3>
+        <p>全局对象是根，页面还活着时，<code>window.a</code> 就一直可达。变量不会因为赋 <code>null</code> 而消失。</p>
+        <div class="scope-code">var a = null;
+
+'a' in window;
+// true</div>
+        <div class="scope-result">绑定：持续存在。原来的对象若没有别的引用，可能被回收。</div>
+      </article>
+
+      <article class="scope-card scope-card--local">
+        <span class="scope-kind">函数内部 · 无闭包</span>
+        <h3>绑定随函数环境一起退场</h3>
+        <p>函数执行结束后，它的执行环境通常不再被引用。绑定和环境一起变得不可达——这是作用域结束，不是 <code>a = null</code> 开启了 GC。</p>
+        <div class="scope-code">function run() {
+  var a = { big: true };
+  a = null;
+}
+run();</div>
+        <div class="scope-result">绑定：可能随环境被回收。对象在赋 null 时已失去一条引用。</div>
+      </article>
+
+      <article class="scope-card scope-card--closure">
+        <span class="scope-kind">被闭包捕获</span>
+        <h3>闭包替绑定“续命”</h3>
+        <p>返回的函数引用了 <code>a</code> 所在的环境，所以只要闭包还可达，<code>a</code> 的槽位就还在，值仍是 <code>null</code>。如果闭包也没人引用，环境和闭包可能一起退场。</p>
+        <div class="scope-code">function make() {
+  var a = null;
+  return () =&gt; console.log(a);
+}
+const log = make();
+// log 可达 → 环境可达</div>
+        <div class="scope-result">绑定：随闭包存活。旧对象仍要另看它有没有别的可达路径。</div>
+      </article>
+    </div>
+    <div class="callout tip">
+      <span class="callout-mark">let</span>
+      <p>顶层 <code>let a = null</code> 不会变成 <code>window</code> 的属性，但它仍是全局词法环境里的绑定，同样不会因为赋 <code>null</code> 而消失。<code>var</code> 与 <code>let</code> 的差别是绑定放在哪儿，不是“谁更容易被 GC”。</p>
+    </div>
+
+    <!-- LAB 01 -->
+    <div class="lab" id="gc-lab" aria-labelledby="gc-lab-title">
+      <div class="lab-head">
+        <div class="lab-titles">
+          <span class="lab-badge">LAB 01 / 可达性实验</span>
+          <h3 id="gc-lab-title">谁还牵着那个大对象？</h3>
+          <p><code>a</code> 已经是 <code>null</code>。切换其它引用，再运行一轮模拟 GC，看对象是被标记存活，还是被清扫。</p>
+        </div>
+      </div>
+
+      <div class="sim-flow" id="gcSimFlow">
+        <div class="sim-panel sim-root">
+          <span class="sim-kicker">GC ROOT</span>
+          <strong class="sim-window">window</strong>
+          <div class="sim-prop"><span>a</span><span>null</span></div>
+          <p><code>a</code> 这根线已经改成 <code>null</code>，它不再指向对象。</p>
+        </div>
+
+        <div class="sim-panel sim-refs">
+          <span class="sim-kicker">仍然指向它的引用</span>
+          <label class="ref-toggle" for="gcRefB">
+            <input type="checkbox" id="gcRefB" data-gc-ref>
+            <span class="track" aria-hidden="true"></span>
+            <span class="ref-copy"><strong>变量 b</strong><small>另一个变量还存着它</small></span>
+          </label>
+          <label class="ref-toggle" for="gcRefClosure">
+            <input type="checkbox" id="gcRefClosure" data-gc-ref>
+            <span class="track" aria-hidden="true"></span>
+            <span class="ref-copy"><strong>闭包</strong><small>某个函数还引用着它</small></span>
+          </label>
+          <label class="ref-toggle" for="gcRefTimer">
+            <input type="checkbox" id="gcRefTimer" data-gc-ref>
+            <span class="track" aria-hidden="true"></span>
+            <span class="ref-copy"><strong>定时器回调</strong><small>setInterval 还抓着它</small></span>
+          </label>
+        </div>
+
+        <div class="sim-arrow" aria-hidden="true">
+          <span class="sim-arrow-glyph">→</span>
+          <span class="sim-arrow-label" id="gcArrowLabel">不可达</span>
+        </div>
+
+        <div class="sim-panel sim-object" id="gcObject">
+          <span class="sim-kicker">HEAP OBJECT</span>
+          <div class="obj-name">大对象 A</div>
+          <div class="obj-bars" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="obj-meta">{ buffer: 12 MB }</div>
+          <span class="sim-state" id="gcObjectState">不可达 · 可被回收</span>
+          <span class="sim-stamp" aria-hidden="true">已回收</span>
+        </div>
+      </div>
+
+      <div class="sim-actions">
+        <button class="btn btn-primary btn-sm" id="gcRun" type="button">运行一轮模拟 GC</button>
+        <button class="btn btn-outline btn-sm" id="gcReset" type="button">还原实验</button>
+      </div>
+      <div class="sim-status" id="gcStatus" role="status" aria-live="polite" data-tone="warn">目前没有任何根能走到对象 A：它已经“可回收”。点击按钮，模拟一轮 GC。</div>
+      <div class="sim-legend" aria-hidden="true">
+        <span>开关 = 还有另一条从根可达的引用</span>
+        <span>真实 GC 时机由引擎决定</span>
+      </div>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">1.3</span>常见误会</div>
+      <h3>四个容易把面试答偏的说法</h3>
+    </div>
+    <div class="myth-grid">
+      <article class="myth">
+        <h3><code>a = null</code> 会立刻触发 GC</h3>
+        <p>赋值只改变引用关系，不会调用清洁工。GC 何时启动取决于引擎的分配压力、堆大小、代际策略等。</p>
+      </article>
+      <article class="myth">
+        <h3>必须“引用计数归零”才会被回收</h3>
+        <p>主流 JS 引擎靠追踪式可达性判断。引用计数只是某些系统里的方案，单靠它处理不了循环引用。</p>
+      </article>
+      <article class="myth">
+        <h3>两个对象互相引用就永远回收不了</h3>
+        <p>环不可怕，可怕的是环被根牵着。没有根能到达的一整组对象，可以一起被标记为不可达并回收。</p>
+      </article>
+      <article class="myth">
+        <h3><code>delete a</code> 或 <code>undefined</code> 能强制释放对象</h3>
+        <p><code>delete</code> 删除的是属性（全局 <code>var</code> 还未必可删），不是 GC 指令；赋 <code>undefined</code> 与赋 <code>null</code> 类似，也只是改写引用。</p>
+      </article>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">1.4</span>实用建议</div>
+      <h3>真正想“松手”，该断哪些线？</h3>
+    </div>
+    <div class="tips-grid">
+      <div class="tip">
+        <span class="tip-num">01</span>
+        <div>
+          <h3>缩小作用域，而不是仪式性清空</h3>
+          <p>局部变量在函数结束后通常就会失去可达性。只有被外层长期持有的临时大对象，才值得在处理完后手动置 <code>null</code>。</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">02</span>
+        <div>
+          <h3>清理定时器和事件监听</h3>
+          <p>一遍遍触发的回调会一直抓住它引用的数据。不需要它们时，记得 <code>clearInterval</code> / <code>removeEventListener</code>。</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">03</span>
+        <div>
+          <h3>断开对已移除 DOM 的引用</h3>
+          <p>节点从页面上删掉了，但数组里还存着它，它就不会被回收。检查全局容器、缓存和闭包里的 DOM 引用。</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">04</span>
+        <div>
+          <h3>让缓存有上限，让关联有强弱</h3>
+          <p>无界增长的 Map 会一直持有键和值。只是“键活着时值才需要活着”的关联，可以了解 <code>WeakMap</code>。</p>
+        </div>
+      </div>
+    </div>
+    <div class="callout">
+      <span class="callout-mark">!</span>
+      <p><strong>弱引用不是回收按钮。</strong><code>WeakMap</code> 不会阻止垃圾回收，但也不保证对象什么时候被回收；<code>WeakRef</code> 读到的对象也可能在之后某轮 GC 中消失。它们适合表达“不要因为我而留住它”，不适合当确定性的生命周期管理工具。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     BRIDGE
+     ============================================================ -->
+<section class="bridge" id="bridge" aria-labelledby="bridge-title">
+  <div class="wrap">
+    <p class="bridge-kicker">GC × PROTOTYPE CHAIN</p>
+    <h2 id="bridge-title">等一下，原型链和垃圾回收有什么关系？</h2>
+    <p class="bridge-text">对象之间的引用，不只有“属性”这一种。一个对象的 <code>[[Prototype]]</code> 本身就是一条引用：如果 <code>dog</code> 的原型是 <code>mammal</code>，那么当 <code>dog</code> 可达时，GC 在标记阶段也会顺着这条边走到 <code>mammal</code>。</p>
+    <div class="bridge-chain" aria-label="从 dog 到 null 的原型引用链">
+      <span class="bridge-node is-alive"><strong>dog</strong><small>实例</small></span>
+      <span class="bridge-arrow" aria-hidden="true"><span>→</span><small>[[Prototype]]</small></span>
+      <span class="bridge-node"><strong>mammal</strong><small>原型</small></span>
+      <span class="bridge-arrow" aria-hidden="true"><span>→</span><small>[[Prototype]]</small></span>
+      <span class="bridge-node"><strong>animal</strong><small>原型</small></span>
+      <span class="bridge-arrow" aria-hidden="true"><span>→</span><small>[[Prototype]]</small></span>
+      <span class="bridge-node"><strong>Object.prototype</strong><small>根原型</small></span>
+      <span class="bridge-arrow" aria-hidden="true"><span>→</span><small>[[Prototype]]</small></span>
+      <span class="bridge-node is-end"><strong>null</strong><small>终点</small></span>
+    </div>
+    <p class="bridge-note">所以，<strong>原型链既是属性查找路线，也是一条存活路线。</strong>方法能被多个实例共享，是因为原型对象本身被引用着、必须活着；实例还可达时，它原型链上的共享方法通常也不会被回收。这也是为什么原型不是“复制一份技能”，而是“随时去问那个对象”。</p>
+    <a class="btn btn-outline" href="#proto">继续往下：原型链为什么要这样设计 <span aria-hidden="true">↓</span></a>
+  </div>
+</section>
+
+<!-- ============================================================
+     PROTOTYPE CHAIN
+     ============================================================ -->
+<section class="section" id="proto">
+  <div class="wrap">
+    <header class="section-head">
+      <div class="kicker"><span class="kicker-num">02</span>PART 2 · 原型链</div>
+      <h2>对象不会，就先问上一级</h2>
+      <p class="section-lead">原型链不是“类继承语法”的附赠品，而是 JavaScript 最初的面向对象方案：对象直接委托给另一个对象。有点像遇到不会的题：先翻自己的笔记，没有再问学长，再问老师；每一级都先看自己会不会。代码里也是沿着链一路向上问：找到就用，找不到就继续，直到 <code>null</code>。</p>
+    </header>
+
+    <div class="origin-grid">
+      <article class="history-card">
+        <span class="history-year" aria-hidden="true">1995</span>
+        <span class="mini-label">设计初衷</span>
+        <h3>浏览器需要的是一门“轻巧”的脚本语言</h3>
+        <p>1995 年，Netscape 需要一个能直接写进网页、快速做出交互的脚本语言。Brendan Eich 在很短时间内写出第一版：它要有函数、能处理事件，但不必像 Java 那样先定义一套类再编译。</p>
+        <p>于是对象模型没有走“类 → 实例”的模板路线，而是让对象直接连到另一个对象。这个想法的重要来源之一是原型式语言 <strong>Self</strong>：对象把行为委托给原型，而不是由类统一发号施令。这不是为了省事，而是明确取舍：少一层“先定义模板”的仪式，多一分运行时扩展的自由。</p>
+        <p>早期的 JavaScript 没有 <code>class</code>，只有对象、函数和一条原型链。今天常见的 <code>class</code> 关键字要到 ES2015 才出现；在继承机制上，它仍是语法糖。</p>
+        <div class="history-foot">
+          <span>没有类也能组织对象</span>
+          <span>对象可以边用边长出能力</span>
+        </div>
+      </article>
+
+      <aside class="influences" aria-label="JavaScript 设计来源">
+        <span class="mini-label">三种气质</span>
+        <h3>它借鉴了谁？</h3>
+        <div class="influence">
+          <div class="influence-name">Self</div>
+          <div class="influence-text">原型式对象：行为放在共享对象上，实例直接委托给原型。</div>
+        </div>
+        <div class="influence">
+          <div class="influence-name">Scheme</div>
+          <div class="influence-text">一等函数与闭包：函数也能像普通值一样传来传去。</div>
+        </div>
+        <div class="influence">
+          <div class="influence-name">Java</div>
+          <div class="influence-text">大括号、<code>new</code> 等表面语法，让当时的人更容易上手。</div>
+        </div>
+        <p class="influence-note">名字里有 Java，对象模型却走了另一条路。</p>
+      </aside>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.1</span>设计目的</div>
+      <h3>用委派代替模板，把能力放在共享对象上</h3>
+      <p>如果每个对象都复制一份方法，既浪费内存，也不容易统一修改；如果每样东西都先写 class，对网页里那些随手创建的小对象来说又太笨重。</p>
+    </div>
+    <div class="design-statement">它想用<strong>委派</strong>代替<strong>模板</strong>：对象不用先被某个类“印出来”，需要某种能力时，沿着链去问另一个对象借。</div>
+    <div class="purpose-grid">
+      <article class="purpose">
+        <span class="purpose-no">01</span>
+        <h3>少写样板</h3>
+        <p>不必先声明一套类再用 <code>new</code> 去套。对象可以直接创建，也可以 <code>Object.create</code> 指向另一个对象。</p>
+      </article>
+      <article class="purpose">
+        <span class="purpose-no">02</span>
+        <h3>共享行为</h3>
+        <p>方法放在原型上，实例只存自己的状态。一份函数，多个实例共用，不必各自复印。</p>
+      </article>
+      <article class="purpose">
+        <span class="purpose-no">03</span>
+        <h3>运行时扩展</h3>
+        <p>原型是活链接：先有实例也没关系，后来挂在原型上的方法，老实例马上能查到。</p>
+      </article>
+      <article class="purpose">
+        <span class="purpose-no">04</span>
+        <h3>保持简单</h3>
+        <p>对象 = 属性袋 + 一条原型链接。一个核心概念，撑起方法复用、继承和动态扩展。</p>
+      </article>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.2</span>它怎么工作</div>
+      <h3>一次属性查找，就是一路向上问</h3>
+      <p>下面这条链里，<code>dog</code> 自己只有 <code>name</code>，但它的原型、原型的原型都可能是它的“能力仓库”。</p>
+    </div>
+    <div class="code-card proto-code">
+      <div class="code-head">
+        <span class="code-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="code-title">proto-chain.js</span>
+      </div>
+<pre><code><span class="tok-key">const</span> animal = {
+  eat() { <span class="tok-key">return</span> <span class="tok-str">`${this.name} 在吃饭`</span>; },
+  sleep() { <span class="tok-key">return</span> <span class="tok-str">`${this.name} 睡着了`</span>; }
+};
+
+<span class="tok-key">const</span> mammal = Object.create(animal);
+mammal.breathe = <span class="tok-key">function</span> () {
+  <span class="tok-key">return</span> <span class="tok-str">`${this.name} 在呼吸`</span>;
+};
+
+<span class="tok-key">const</span> dog = Object.create(mammal);
+dog.name = <span class="tok-str">'旺财'</span>;</code></pre>
+      <div class="code-note"><code>Object.create(x)</code> 做两件事：创建一个新对象，把它的 <code>[[Prototype]]</code> 指向 <code>x</code>。没有复制属性，也没有先定义 class。</div>
+    </div>
+
+    <!-- LAB 02 -->
+    <div class="lab proto-lab" id="proto-lab" aria-labelledby="proto-lab-title">
+      <div class="lab-head">
+        <div class="lab-titles">
+          <span class="lab-badge">LAB 02 / 查找实验</span>
+          <h3 id="proto-lab-title">查一个属性，看它走到哪一站</h3>
+          <p>点击属性，观察 <code>dog</code> 的查找路线。再试试最后的开关：给 <code>animal</code> 临时加上 <code>fly()</code>，已经存在的 <code>dog</code> 会立刻获得这项能力。</p>
+        </div>
+      </div>
+
+      <div class="query-bar" role="group" aria-label="选择要查找的属性">
+        <span class="query-label">查 dog.</span>
+        <button class="query-btn" type="button" data-query="name">name</button>
+        <button class="query-btn" type="button" data-query="breathe">breathe()</button>
+        <button class="query-btn" type="button" data-query="eat">eat()</button>
+        <button class="query-btn" type="button" data-query="toString">toString()</button>
+        <button class="query-btn" type="button" data-query="fly">fly()</button>
+        <label class="toggle query-toggle" for="protoFly">
+          <input type="checkbox" id="protoFly">
+          <span class="track" aria-hidden="true"></span>
+          <span>动态给 animal 加上 fly()</span>
+        </label>
+      </div>
+
+      <div class="chain-caption">
+        <span>[[Prototype]] 链</span>
+        <span>实例 → 原型 → 原型的原型 → null</span>
+      </div>
+      <div class="chain" id="protoChain" aria-label="dog 的原型链">
+        <article class="chain-node" data-node="dog">
+          <div class="node-head"><span class="node-kind">实例 · 自有</span></div>
+          <div class="node-name">dog</div>
+          <ul class="props">
+            <li data-prop="name"><code>name</code> = '旺财'</li>
+          </ul>
+        </article>
+        <span class="chain-arrow" aria-hidden="true"><span>→</span></span>
+        <article class="chain-node" data-node="mammal">
+          <div class="node-head"><span class="node-kind">原型</span></div>
+          <div class="node-name">mammal</div>
+          <ul class="props">
+            <li data-prop="breathe()"><code>breathe()</code></li>
+          </ul>
+        </article>
+        <span class="chain-arrow" aria-hidden="true"><span>→</span></span>
+        <article class="chain-node" data-node="animal">
+          <div class="node-head"><span class="node-kind">原型</span></div>
+          <div class="node-name">animal</div>
+          <ul class="props" id="animalProps">
+            <li data-prop="eat()"><code>eat()</code></li>
+            <li data-prop="sleep()"><code>sleep()</code></li>
+          </ul>
+        </article>
+        <span class="chain-arrow" aria-hidden="true"><span>→</span></span>
+        <article class="chain-node" data-node="objectProto">
+          <div class="node-head"><span class="node-kind">根原型</span></div>
+          <div class="node-name">Object.prototype</div>
+          <ul class="props">
+            <li data-prop="toString()"><code>toString()</code></li>
+            <li data-prop="hasOwnProperty()"><code>hasOwnProperty()</code></li>
+            <li class="more">…</li>
+          </ul>
+        </article>
+        <span class="chain-arrow" aria-hidden="true"><span>→</span></span>
+        <article class="chain-node" data-node="null">
+          <span class="node-kind">终点</span>
+          <div class="node-name">null</div>
+        </article>
+      </div>
+
+      <div class="lookup-panel" id="protoResult" role="status" aria-live="polite">
+        <p class="lookup-idle">点一个属性，看看 <code>dog</code> 会去链上的哪一站找它。</p>
+      </div>
+      <p class="lab-footnote"><code>this</code> 是在调用时决定的：<code>dog.eat()</code> 即使顺着链找到的是 <code>animal.eat</code>，<code>this</code> 仍然是 <code>dog</code>。链的尽头是 <code>null</code>，不是 <code>undefined</code>。</p>
+    </div>
+
+    <div class="callout">
+      <span class="callout-mark">?</span>
+      <p>链的尽头：<code>Object.getPrototypeOf(Object.prototype) === null</code>。如果一路都没找到，属性访问得到的是 <code>undefined</code>，因为 <code>null</code> 表示“没有上一级”了，而不是一个属性值。用 <code>Object.create(null)</code> 创建的对象则从一开始就停在 <code>null</code>，连 <code>toString()</code> 也借不到。</p>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.3</span>名字辨析</div>
+      <h3><code>prototype</code>、<code>__proto__</code>、<code>[[Prototype]]</code> 到底谁是谁</h3>
+      <p>这三个名字长得像，指的东西却不一样。记住：一个是构造函数身上的属性，一个是旧式访问器，一个是对象内部的真实槽位。</p>
+    </div>
+    <p class="table-hint" aria-hidden="true">← 左右滑动查看完整表格 →</p>
+    <div class="table-wrap">
+      <table class="proto-table" aria-label="prototype、__proto__ 和 [[Prototype]] 的区别">
+        <thead>
+          <tr>
+            <th scope="col">名字</th>
+            <th scope="col">它住在哪儿</th>
+            <th scope="col">它是什么</th>
+            <th scope="col">常见写法</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>F.prototype</code></td>
+            <td>构造函数 <code>F</code> 上的一个普通属性</td>
+            <td><code>new F()</code> 创建出的实例，其 <code>[[Prototype]]</code> 会指向它；它通常还有一个 <code>constructor</code> 指回 <code>F</code>。</td>
+            <td><code>Dog.prototype.bark = ...</code></td>
+          </tr>
+          <tr>
+            <td><code>obj.__proto__</code></td>
+            <td>继承自 <code>Object.prototype</code> 的访问器</td>
+            <td>读写 <code>obj</code> 的 <code>[[Prototype]]</code> 的旧式入口。新代码更推荐使用标准 API。</td>
+            <td><code>obj.__proto__ === Object.getPrototypeOf(obj)</code></td>
+          </tr>
+          <tr>
+            <td><code>[[Prototype]]</code></td>
+            <td>每个对象内部的真实槽位</td>
+            <td>引擎查找属性时真正沿着的那个指针；它可以是另一个对象，也可以是 <code>null</code>。</td>
+            <td><code>Object.getPrototypeOf(obj)</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn">
+      <span class="callout-mark">!</span>
+      <p><strong><code>Dog.prototype</code> 不是 Dog 自己的原型，而是 <code>new Dog()</code> 实例的原型。</strong>想读 Dog 自己的原型，用 <code>Object.getPrototypeOf(Dog)</code>，而不是去读 <code>Dog.prototype</code>。如果 Dog 来自 <code>class Dog extends Animal</code>，它自己的原型其实是 <code>Animal</code>；否则通常是 <code>Function.prototype</code>。</p>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.4</span>从 new 到 class</div>
+      <h3>语法变了好几代，链还是那条链</h3>
+      <p>构造函数、<code>new</code>、ES6 的 <code>class</code>，都是在这套原型机制上搭出来的使用方式；它们没有把对象模型换成“类模板”。</p>
+    </div>
+    <div class="construction-grid">
+      <article class="mechanism-card">
+        <h3><code>new</code>：四步把链接上</h3>
+        <p>当构造函数被 <code>new</code> 调用时，引擎替你做了一连串动作。</p>
+        <div class="code-card">
+          <div class="code-head">
+            <span class="code-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="code-title">new-dog.js</span>
+          </div>
+<pre><code><span class="tok-key">function</span> Dog(name) {
+  <span class="tok-key">this</span>.name = name;
+}
+Dog.prototype.bark = <span class="tok-key">function</span> () {
+  <span class="tok-key">return</span> <span class="tok-key">this</span>.name + <span class="tok-str">'：汪！'</span>;
+};
+
+<span class="tok-key">const</span> d = <span class="tok-key">new</span> Dog(<span class="tok-str">'旺财'</span>);
+d.bark(); <span class="tok-com">// 旺财：汪！</span>
+Object.getPrototypeOf(d) === Dog.prototype; <span class="tok-com">// true</span></code></pre>
+        </div>
+        <ol class="new-steps">
+          <li>创建一个空对象。</li>
+          <li>把它的 <code>[[Prototype]]</code> 指向 <code>Dog.prototype</code>。</li>
+          <li>用这个新对象作为 <code>this</code>，执行 <code>Dog</code> 函数。</li>
+          <li>如果 <code>Dog</code> 返回的是一个对象，就返回它；否则返回刚创建的新对象。</li>
+        </ol>
+        <p class="mechanism-note"><code>instanceof</code> 也是顺着链找：它会检查 <code>Dog.prototype</code> 是否出现在对象的原型链上。</p>
+      </article>
+
+      <article class="mechanism-card">
+        <h3><code>class</code>：更熟悉的写法，同一套机制</h3>
+        <p><code>class</code> 让语法更像传统面向对象语言，但方法仍然落在 <code>prototype</code> 上，属性查找也仍然沿着链进行。</p>
+        <div class="code-card">
+          <div class="code-head">
+            <span class="code-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="code-title">class-dog.js</span>
+          </div>
+<pre><code><span class="tok-key">class</span> Animal {
+  eat() { <span class="tok-key">return</span> <span class="tok-str">`${this.name} 在吃饭`</span>; }
+}
+
+<span class="tok-key">class</span> Dog <span class="tok-key">extends</span> Animal {
+  <span class="tok-key">constructor</span>(name) {
+    <span class="tok-key">super</span>();
+    <span class="tok-key">this</span>.name = name;
+  }
+  bark() { <span class="tok-key">return</span> <span class="tok-str">`${this.name}：汪！`</span>; }
+}</code></pre>
+        </div>
+        <div class="class-callout">
+          <code>Object.getPrototypeOf(Dog.prototype) === Animal.prototype; // true</code>
+        </div>
+        <p class="mechanism-note" style="margin-top:14px"><code>extends</code> 把子类原型的原型接到父类原型上；<code>super</code> 也沿着这条链去找父类方法。<code>class</code> 是语法糖，不是另一套继承引擎。</p>
+      </article>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.5</span>设计的两面</div>
+      <h3>动态性就是它的力量，也是它的风险</h3>
+      <p>原型链被设计成“活的”：修改原型会立刻影响所有沿链查找的实例。这让扩展能力很强，也意味着行为可以在远处被悄悄改写。</p>
+    </div>
+    <div class="tradeoffs">
+      <article class="tradeoff good">
+        <h3>它换来了什么</h3>
+        <ul>
+          <li>一份方法，多个实例共享；状态归实例，能力归原型。</li>
+          <li>运行时可以给已有对象补上方法，polyfill 和 mixin 很自然。</li>
+          <li>对象模型极小：对象、函数、原型链接，概念统一。</li>
+        </ul>
+      </article>
+      <article class="tradeoff cost">
+        <h3>它付出了什么</h3>
+        <ul>
+          <li>原型可变，行为可能在离定义很远的地方发生变化。</li>
+          <li>修改 <code>Object.prototype</code> 会波及几乎所有普通对象。</li>
+          <li>链太深会增加属性查找成本，也让“这个方法到底从哪来”更难追踪。</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="subhead">
+      <div class="kicker"><span class="kicker-num">2.6</span>顺手避坑</div>
+      <h3>三个最常见的误解</h3>
+    </div>
+    <div class="pitfalls">
+      <article class="pitfall">
+        <h3>给实例赋值，不等于改写原型</h3>
+        <p><code>dog.eat = ...</code> 是在 <code>dog</code> 自己身上新建属性，发生的是<strong>遮蔽</strong>；<code>animal.eat</code> 没有变。想改共享方法，得改原型本身——而通常不该随便改。</p>
+      </article>
+      <article class="pitfall">
+        <h3><code>for...in</code> 会带上继承的可枚举属性</h3>
+        <p>只想看自己的属性，用 <code>Object.keys()</code> 或 <code>Object.hasOwn()</code>；遍历数组用 <code>for...of</code> 更明确。</p>
+      </article>
+      <article class="pitfall">
+        <h3>别随便修改 <code>Object.prototype</code></h3>
+        <p>几乎所有普通对象都在它的下游。往它上面加属性会变成全局影响，可能和第三方库或未来的语言能力冲突。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     FINALE
+     ============================================================ -->
+<section class="finale" id="recap" aria-labelledby="recap-title">
+  <div class="wrap">
+    <div class="finale-head">
+      <div class="kicker kicker--light"><span class="kicker-num">03</span>尾声 · 回到开头</div>
+      <h2 id="recap-title"><span class="nowrap">现在，再回答一次</span> <code>var a = null</code></h2>
+      <p>你一开始只写下一行代码，现在应该能看到三层：变量绑定、对象可达性，以及对象之间的原型引用。最后，把它整理成能在面试里说清楚的一段话。</p>
+    </div>
+
+    <div class="takeaways">
+      <article class="takeaway">
+        <span class="takeaway-no">01 / 绑定</span>
+        <h3>先分清绑定和对象</h3>
+        <p>只要页面还在，普通脚本顶层的 <code>var a = null</code> 不会回收 <code>a</code> 这个绑定；它仍是全局对象上的属性，值为 <code>null</code>。</p>
+      </article>
+      <article class="takeaway">
+        <span class="takeaway-no">02 / 可达性</span>
+        <h3>回收只认“到得了吗”</h3>
+        <p><code>a</code> 原先指向的对象，只有在没有任何从根可达的路径时，才有资格被回收。具体时机由引擎决定。</p>
+      </article>
+      <article class="takeaway">
+        <span class="takeaway-no">03 / 原型引用</span>
+        <h3>原型链也是一条存活路线</h3>
+        <p>对象的 <code>[[Prototype]]</code> 本身是引用，GC 会沿着它遍历。实例可达时，链上的共享方法也活着。</p>
+      </article>
+    </div>
+
+    <div class="interview">
+      <span class="interview-label">30 秒面试回答</span>
+      <blockquote>“在普通脚本顶层，只要页面还在，<code>var a = null</code> 不会回收 <code>a</code> 这个绑定。它是全局对象的属性，仍然从根可达，变的只是属性值。<br>如果 <code>a</code> 原先指向一个对象，只有这个对象不再从任何根可达时才可被回收，而且 GC 的时机由引擎决定。<br>原型链和垃圾回收的交点是：对象的 <code>[[Prototype]]</code> 本身就是一条引用，GC 会沿着它遍历；所以实例可达时，原型链上的共享方法也不会被回收。”</blockquote>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     QUIZ
+     ============================================================ -->
+<section class="section" id="quiz" aria-labelledby="quiz-title">
+  <div class="wrap">
+    <div class="quiz-head">
+      <header class="section-head">
+        <div class="kicker"><span class="kicker-num">04</span>CHECKPOINT · 自测</div>
+        <h2 id="quiz-title">六道题，检查你是不是真的懂了</h2>
+        <p class="section-lead">选完会立刻显示对错与解释。答错没关系，回到对应的实验再看一眼。</p>
+      </header>
+      <div class="scoreboard" aria-live="polite">
+        <strong id="quizScore">0</strong>
+        <span>/ 6 题答对</span>
+      </div>
+    </div>
+
+    <div class="quiz-grid">
+      <article class="q-card" data-quiz data-answer="C">
+        <div class="q-head">
+          <span class="q-num">01</span>
+          <p class="q-text">在普通脚本顶层执行 <code>var a = null</code>，下列说法最准确的是？</p>
+        </div>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. <code>window.a</code> 会被删除，所以 <code>a</code> 会被回收</button>
+          <button class="option" type="button" data-opt="B">B. 浏览器会立即触发一次 GC，回收 <code>a</code> 这个变量</button>
+          <button class="option" type="button" data-opt="C">C. <code>a</code> 仍是 <code>window</code> 上的属性，值为 <code>null</code>；它原先指向的对象才可能成为垃圾</button>
+          <button class="option" type="button" data-opt="D">D. 等 <code>'a' in window</code> 变成 <code>false</code> 时，回收就完成了</button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why">顶层的 <code>var</code> 会在全局对象上创建属性，而全局对象是根。赋值只改了属性值，没有删除绑定，也没有启动 GC。<code>null</code> 本身不是待回收的堆对象。</span></div>
+      </article>
+
+      <article class="q-card" data-quiz data-answer="B">
+        <div class="q-head">
+          <span class="q-num">02</span>
+          <p class="q-text">下面的函数执行后，关于对象 <code>{ x: 1 }</code> 的说法正确的是？</p>
+        </div>
+        <pre class="q-code">function f() {
+  var a = { x: 1 };
+  a = null;
+}
+f();</pre>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. 只要 <code>a</code> 被赋为 <code>null</code>，对象就立即被回收</button>
+          <button class="option" type="button" data-opt="B">B. 如果没有任何其他可达引用，它会在未来某轮 GC 中被回收</button>
+          <button class="option" type="button" data-opt="C">C. 对象仍被变量 <code>a</code> 永久引用，无法回收</button>
+          <button class="option" type="button" data-opt="D">D. 必须先调用 <code>delete a</code>，否则对象不会变成不可达</button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why">赋 <code>null</code> 去掉了一条引用；函数结束后局部环境通常也不再存活。对象因此变得不可达、可回收，但没有任何语法能保证它“立即”被回收。</span></div>
+      </article>
+
+      <article class="q-card" data-quiz data-answer="B">
+        <div class="q-head">
+          <span class="q-num">03</span>
+          <p class="q-text">关于下面这段循环引用，说法正确的是？</p>
+        </div>
+        <pre class="q-code">let x = {}, y = {};
+x.y = y;
+y.x = x;
+x = null;
+y = null;</pre>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. 两个对象互相引用，所以永远无法回收</button>
+          <button class="option" type="button" data-opt="B">B. 只要没有从根到它们的路径，标记—清扫可以把它们一起回收</button>
+          <button class="option" type="button" data-opt="C">C. 必须手动清空 <code>x.y</code> 和 <code>y.x</code> 才能回收</button>
+          <button class="option" type="button" data-opt="D">D. 这证明 JavaScript 依赖引用计数来管理内存</button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why">可达性是从根出发看“能不能走到”。环如果没有根牵进来，整组对象都不可达，可以一起被回收。这正是追踪式 GC 与单纯引用计数的一个重要区别。</span></div>
+      </article>
+
+      <article class="q-card" data-quiz data-answer="C">
+        <div class="q-head">
+          <span class="q-num">04</span>
+          <p class="q-text"><code>Object.getPrototypeOf(Object.prototype)</code> 的值是什么？</p>
+        </div>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. <code>Object.prototype</code></button>
+          <button class="option" type="button" data-opt="B">B. <code>undefined</code></button>
+          <button class="option" type="button" data-opt="C">C. <code>null</code></button>
+          <button class="option" type="button" data-opt="D">D. <code>Function.prototype</code></button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why">普通对象的链最后是 <code>Object.prototype</code>，它的 <code>[[Prototype]]</code> 是 <code>null</code>，表示没有上一级了。属性一路查不到时得到的是 <code>undefined</code>，不要和链的终点混在一起。</span></div>
+      </article>
+
+      <article class="q-card" data-quiz data-answer="B">
+        <div class="q-head">
+          <span class="q-num">05</span>
+          <p class="q-text"><code>const cat = Object.create(animal);</code> 做了什么？</p>
+        </div>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. 把 <code>animal</code> 的可枚举属性复制到 <code>cat</code></button>
+          <button class="option" type="button" data-opt="B">B. 让 <code>cat</code> 的 <code>[[Prototype]]</code> 指向 <code>animal</code>，之后属性查找可委派给它</button>
+          <button class="option" type="button" data-opt="C">C. 创建了一个新的类，<code>cat</code> 是这个类的实例</button>
+          <button class="option" type="button" data-opt="D">D. 让 <code>animal</code> 的 <code>[[Prototype]]</code> 指向 <code>cat</code></button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why"><code>Object.create</code> 建立的是实时原型链接，不是属性副本。之后给 <code>animal</code> 加的方法，<code>cat</code> 也能查到——这也是“委派”和“复制”的关键区别。</span></div>
+      </article>
+
+      <article class="q-card" data-quiz data-answer="C">
+        <div class="q-head">
+          <span class="q-num">06</span>
+          <p class="q-text">JavaScript 采用原型链的设计目的，最贴近哪一项？</p>
+        </div>
+        <div class="options">
+          <button class="option" type="button" data-opt="A">A. 让每个对象保存一份完整的方法副本，避免共享</button>
+          <button class="option" type="button" data-opt="B">B. 用类模板在编译时固定每个对象的结构</button>
+          <button class="option" type="button" data-opt="C">C. 让对象通过委派共享行为，并能灵活进行运行时扩展</button>
+          <button class="option" type="button" data-opt="D">D. 模仿 Java 的类继承，为后来的 class 语法做准备</button>
+        </div>
+        <div class="explain" hidden><strong class="quiz-verdict"></strong> <span class="quiz-why">它受到 Self 等原型式语言影响，追求轻量、共享和动态扩展。ES6 的 <code>class</code> 是后来补上的熟悉语法，不是最初的对象模型，更不是设计目的。</span></div>
+      </article>
+    </div>
+
+    <div class="quiz-bottom">
+      <p class="quiz-summary" id="quizSummary" role="status" aria-live="polite">完成 6 道题后，这里会给出你的结果。</p>
+      <button class="btn btn-outline btn-sm js-quiz-reset" type="button">重新自测</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================================================
+     FOOTER
+     ============================================================ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <span class="footer-brand">一个 null 引发的追问 · 原型链与垃圾回收</span>
+      <div class="footer-links">
+        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Inheritance_and_the_prototype_chain" target="_blank" rel="noopener">MDN · 继承与原型链</a>
+        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Memory_management" target="_blank" rel="noopener">MDN · 内存管理</a>
+        <a href="https://v8.dev/blog/trash-talk" target="_blank" rel="noopener">V8 · Trash talk GC</a>
+        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/WeakMap" target="_blank" rel="noopener">MDN · WeakMap</a>
+      </div>
+    </div>
+    <p class="footer-note">说明：本页讲的是浏览器 JavaScript 的通用机制。不同引擎、不同版本对 GC 的调度与实现细节不同；“顶层 var 成为全局对象属性”指普通脚本顶层，不适用于 ES module。内存不会因为一句 <code>a = null</code> 就被强制清空，理解可达性比背结论更有用。</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ------------------------------------------------------------
+     Scroll progress + active TOC item
+     ------------------------------------------------------------ */
+  var progressBar = document.getElementById('progress');
+  var tocAnchors = $$('.toc a[href^="#"]:not(.toc-top)');
+  var tocSections = tocAnchors.map(function (a) {
+    return document.getElementById(a.getAttribute('href').slice(1));
+  }).filter(Boolean);
+  var scrollTicking = false;
+  var lastActiveTocId = null;
+
+  function updateScrollUI() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var ratio = max > 0 ? window.scrollY / max : 0;
+    progressBar.style.transform = 'scaleX(' + Math.max(0, Math.min(1, ratio)).toFixed(4) + ')';
+
+    var marker = Math.min(window.innerHeight * 0.35, 320);
+    var activeId = null;
+    tocSections.forEach(function (section) {
+      if (section.getBoundingClientRect().top <= marker) activeId = section.id;
+    });
+    if (max > 0 && window.scrollY >= max - 2 && tocSections.length) {
+      activeId = tocSections[tocSections.length - 1].id;
+    }
+    tocAnchors.forEach(function (a) {
+      var on = a.getAttribute('href') === '#' + activeId;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+
+    // On narrow screens the TOC scrolls horizontally. Keep the current link visible.
+    if (activeId !== lastActiveTocId) {
+      lastActiveTocId = activeId;
+      if (activeId) {
+        var tocScroller = $('.toc .wrap');
+        var activeLink = tocAnchors.filter(function (a) {
+          return a.getAttribute('href') === '#' + activeId;
+        })[0];
+        if (tocScroller && activeLink) {
+          var scrollerRect = tocScroller.getBoundingClientRect();
+          var linkRect = activeLink.getBoundingClientRect();
+          var delta = 0;
+          if (linkRect.right > scrollerRect.right - 12) delta = linkRect.right - scrollerRect.right + 18;
+          else if (linkRect.left < scrollerRect.left + 12) delta = linkRect.left - scrollerRect.left - 18;
+          if (delta !== 0) {
+            if (typeof tocScroller.scrollBy === 'function') {
+              tocScroller.scrollBy({ left: delta, behavior: reducedMotion ? 'auto' : 'smooth' });
+            } else {
+              tocScroller.scrollLeft += delta;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function onScroll() {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    window.requestAnimationFrame(function () {
+      updateScrollUI();
+      scrollTicking = false;
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  updateScrollUI();
+
+  /* ------------------------------------------------------------
+     GC lab: simulate reachability and a GC cycle
+     ------------------------------------------------------------ */
+  var gcFlow = document.getElementById('gcSimFlow');
+  var gcObject = document.getElementById('gcObject');
+  var gcArrowLabel = document.getElementById('gcArrowLabel');
+  var gcObjectState = document.getElementById('gcObjectState');
+  var gcStatus = document.getElementById('gcStatus');
+  var gcRun = document.getElementById('gcRun');
+  var gcReset = document.getElementById('gcReset');
+  var gcRefInputs = $$('[data-gc-ref]');
+  var gcCollected = false;
+
+  function gcRefCount() {
+    return gcRefInputs.filter(function (input) { return input.checked; }).length;
+  }
+
+  function syncGcState() {
+    if (gcCollected) return;
+    var count = gcRefCount();
+    gcFlow.classList.toggle('is-reachable', count > 0);
+    gcFlow.classList.remove('is-collected');
+    gcObject.classList.remove('is-collected', 'is-survived');
+    gcArrowLabel.textContent = count > 0 ? '可达' : '不可达';
+    gcObjectState.textContent = count > 0 ? '可达 · 本轮不会回收' : '不可达 · 可被回收';
+    gcStatus.dataset.tone = count > 0 ? 'ok' : 'warn';
+    gcStatus.textContent = count > 0
+      ? '还有 ' + count + ' 条从根可达的引用路径：对象 A 会被标记为存活，本轮 GC 不会回收它。'
+      : '目前没有任何根能走到对象 A：它已经“可回收”。点击按钮，模拟一轮 GC。';
+    gcRun.disabled = false;
+    gcRefInputs.forEach(function (input) { input.disabled = false; });
+  }
+
+  if (gcFlow && gcObject && gcRun && gcReset) {
+    gcRefInputs.forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!gcCollected) syncGcState();
+      });
+    });
+
+    gcRun.addEventListener('click', function () {
+      if (gcCollected) return;
+      var count = gcRefCount();
+      gcObject.classList.remove('is-survived');
+      if (count > 0) {
+        gcFlow.classList.add('is-reachable');
+        gcFlow.classList.remove('is-collected');
+        gcArrowLabel.textContent = '可达';
+        gcObjectState.textContent = '可达 · 本轮存活';
+        gcStatus.dataset.tone = 'ok';
+        gcStatus.textContent = '标记完成：从根出发仍然能走到对象 A（' + count + ' 条引用路径），它被保留。先松开所有引用线，再试一次。';
+        void gcObject.offsetWidth;
+        gcObject.classList.add('is-survived');
+      } else {
+        gcCollected = true;
+        gcFlow.classList.remove('is-reachable');
+        gcFlow.classList.add('is-collected');
+        gcArrowLabel.textContent = '已回收';
+        gcObjectState.textContent = '已被回收';
+        gcObject.classList.add('is-collected');
+        gcStatus.dataset.tone = 'done';
+        gcStatus.textContent = '清扫完成：对象 A 没有被标记，它被回收，内存重新变成可用空间。模拟结束——真实引擎不会在 a = null 的那一刻立刻动手。';
+        gcRefInputs.forEach(function (input) { input.disabled = true; });
+        gcRun.disabled = true;
+      }
+    });
+
+    gcReset.addEventListener('click', function () {
+      gcCollected = false;
+      gcRefInputs.forEach(function (input) {
+        input.checked = false;
+        input.disabled = false;
+      });
+      gcFlow.classList.remove('is-collected');
+      gcObject.classList.remove('is-collected', 'is-survived');
+      gcRun.disabled = false;
+      syncGcState();
+    });
+
+    syncGcState();
+  }
+
+  /* ------------------------------------------------------------
+     Prototype lab: property lookup along the chain
+     ------------------------------------------------------------ */
+  var protoChain = document.getElementById('protoChain');
+  var protoResult = document.getElementById('protoResult');
+  var protoQueryBtns = $$('.query-btn[data-query]');
+  var protoFly = document.getElementById('protoFly');
+  var animalProps = document.getElementById('animalProps');
+  var protoPace = reducedMotion ? 0 : 155;
+  var protoToken = 0;
+  var currentQuery = null;
+
+  var NODE_NAMES = {
+    dog: 'dog',
+    mammal: 'mammal',
+    animal: 'animal',
+    objectProto: 'Object.prototype',
+    null: 'null'
+  };
+
+  var QUERY_META = {
+    name: {
+      prop: 'name',
+      label: 'name',
+      found: '<code>name</code> 是 dog 的自有属性，查找在第一步就停止，不会继续往上走。结果是 <code>"旺财"</code>。'
+    },
+    breathe: {
+      prop: 'breathe()',
+      label: 'breathe()',
+      found: '<code>breathe()</code> 挂在 mammal 上：dog 自己没有，向上一步就找到了。调用时 <code>this</code> 是 dog，所以方法能读到 dog 的 name。'
+    },
+    eat: {
+      prop: 'eat()',
+      label: 'eat()',
+      found: '<code>eat()</code> 挂在 animal 上：dog 没有，mammal 也没有，问到 animal 才找到。方法来自原型，但调用时 <code>this</code> 仍是 dog，所以能读到 dog.name。'
+    },
+    toString: {
+      prop: 'toString()',
+      label: 'toString()',
+      found: '一路问到 Object.prototype 才找到 <code>toString()</code>。它来自所有普通对象共同的根原型；对普通对象调用通常返回 <code>[object Object]</code>。'
+    },
+    fly: {
+      prop: 'fly()',
+      label: 'fly()',
+      found: '<code>fly()</code> 是刚刚动态加到 animal 上的。已经存在的 dog 立刻就能查到它——原型链是活的实时链接，不是创建时的快照。调用时 <code>this</code> 仍是 dog。',
+      miss: '从 dog 一路问到 Object.prototype，再走到 null；整条链都没有 <code>fly()</code>，所以 <code>dog.fly</code> 是 <code>undefined</code>。注意：链的终点是 <code>null</code>，查不到的结果才是 <code>undefined</code>。把上面的开关打开再试试。'
+    }
+  };
+
+  function setActiveQuery(key) {
+    protoQueryBtns.forEach(function (btn) {
+      var on = btn.dataset.query === key;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function renderProtoResult(key, steps, found) {
+    var meta = QUERY_META[key];
+    var stepsHtml = steps.map(function (step, index) {
+      var pill = '<span class="step-pill ' + (step.found ? 'found' : 'miss') + '">' + step.name + '</span>';
+      return pill + (index < steps.length - 1 ? '<span class="lookup-arrow" aria-hidden="true">→</span>' : '');
+    }).join('');
+    var detail = found ? meta.found : (meta.miss || '从 dog 一路走到 null 也没有找到这个属性，所以结果是 <code>undefined</code>。');
+    protoResult.innerHTML =
+      '<div class="lookup-answer">' +
+        '<div class="lookup-head">' +
+          '<span class="lookup-badge ' + (found ? 'ok' : 'miss') + '">' + (found ? '找到' : '没找到') + '</span>' +
+          '<span class="lookup-query">dog.' + meta.label + '</span>' +
+        '</div>' +
+        '<div class="lookup-steps">' + stepsHtml + '</div>' +
+        '<p class="lookup-detail">' + detail + '</p>' +
+      '</div>';
+  }
+
+  async function runProtoLookup(key) {
+    var meta = QUERY_META[key];
+    if (!meta || !protoChain || !protoResult) return;
+    var token = ++protoToken;
+    currentQuery = key;
+    setActiveQuery(key);
+    protoChain.setAttribute('aria-busy', 'true');
+    protoResult.innerHTML = '<p class="lookup-idle">正在查找 <code>dog.' + meta.label + '</code>…</p>';
+
+    var nodes = $$('.chain-node', protoChain);
+    nodes.forEach(function (node) { node.classList.remove('checking', 'passed', 'found'); });
+
+    var steps = [];
+    var found = false;
+    for (var i = 0; i < nodes.length; i++) {
+      if (token !== protoToken) return;
+      var node = nodes[i];
+      var nodeId = node.dataset.node;
+      node.classList.add('checking');
+      if (protoPace > 0) await wait(protoPace);
+      if (token !== protoToken) return;
+      node.classList.remove('checking');
+      var owns = node.querySelector('[data-prop="' + meta.prop + '"]');
+      if (owns) {
+        node.classList.add('found');
+        steps.push({ name: NODE_NAMES[nodeId] || nodeId, found: true });
+        found = true;
+        break;
+      }
+      node.classList.add('passed');
+      steps.push({ name: NODE_NAMES[nodeId] || nodeId, found: false });
+    }
+    if (token !== protoToken) return;
+    protoChain.setAttribute('aria-busy', 'false');
+    renderProtoResult(key, steps, found);
+  }
+
+  if (protoChain && protoResult) {
+    protoQueryBtns.forEach(function (btn) {
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', function () {
+        runProtoLookup(btn.dataset.query);
+      });
+    });
+
+    if (protoFly && animalProps) {
+      protoFly.addEventListener('change', function () {
+        var existing = animalProps.querySelector('[data-prop="fly()"]');
+        if (protoFly.checked) {
+          if (!existing) {
+            var li = document.createElement('li');
+            li.className = 'added';
+            li.dataset.prop = 'fly()';
+            li.innerHTML = '<code>fly()</code> 动态添加';
+            animalProps.appendChild(li);
+          }
+        } else if (existing) {
+          existing.remove();
+        }
+
+        if (currentQuery === 'fly') {
+          runProtoLookup('fly');
+        } else if (!currentQuery) {
+          protoResult.innerHTML = protoFly.checked
+            ? '<p class="lookup-idle">animal 现在多了 <code>fly()</code>。点上面的 <code>fly()</code>，看看已经存在的 dog 能不能查到它。</p>'
+            : '<p class="lookup-idle">点一个属性，看看 <code>dog</code> 会去链上的哪一站找它。</p>';
+        }
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------
+     Quiz
+     ------------------------------------------------------------ */
+  var quizCards = $$('[data-quiz]');
+  var quizScoreEl = document.getElementById('quizScore');
+  var quizSummaryEl = document.getElementById('quizSummary');
+  var quizAnswered = 0;
+  var quizCorrect = 0;
+  var quizTotal = quizCards.length;
+
+  function updateQuizSummary() {
+    if (quizAnswered === quizTotal) {
+      var tail = quizCorrect === quizTotal
+        ? '全对，可以出师了。'
+        : (quizCorrect >= 4 ? '大方向已经抓住，错题再回看解释。' : '建议回到实验部分，再点一遍。');
+      quizSummaryEl.textContent = quizTotal + ' 道题全部完成：答对 ' + quizCorrect + ' 题。' + tail;
+    } else {
+      quizSummaryEl.textContent = '已答 ' + quizAnswered + ' / ' + quizTotal + ' 题，当前答对 ' + quizCorrect + ' 题。';
+    }
+  }
+
+  quizCards.forEach(function (card) {
+    var options = $$('.option', card);
+    var explain = $('.explain', card);
+    var verdict = $('.quiz-verdict', card);
+    var answer = card.dataset.answer;
+
+    options.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (card.dataset.answered === 'true') return;
+        card.dataset.answered = 'true';
+        var picked = btn.dataset.opt;
+        var isRight = picked === answer;
+
+        options.forEach(function (option) {
+          option.disabled = true;
+          if (option.dataset.opt === answer) option.classList.add('correct');
+        });
+        if (!isRight) btn.classList.add('wrong');
+
+        if (isRight) quizCorrect++;
+        quizAnswered++;
+        if (quizScoreEl) quizScoreEl.textContent = String(quizCorrect);
+        if (verdict) verdict.textContent = isRight ? '✓ 答对了。' : '✕ 答错了，正确答案是 ' + answer + '。';
+        if (explain) explain.hidden = false;
+        if (quizSummaryEl) updateQuizSummary();
+      });
+    });
+  });
+
+  $$('.js-quiz-reset').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      quizCards.forEach(function (card) {
+        delete card.dataset.answered;
+        $$('.option', card).forEach(function (option) {
+          option.disabled = false;
+          option.classList.remove('correct', 'wrong');
+        });
+        var explain = $('.explain', card);
+        var verdict = $('.quiz-verdict', card);
+        if (explain) explain.hidden = true;
+        if (verdict) verdict.textContent = '';
+      });
+      quizAnswered = 0;
+      quizCorrect = 0;
+      if (quizScoreEl) quizScoreEl.textContent = '0';
+      if (quizSummaryEl) quizSummaryEl.textContent = '完成 ' + quizTotal + ' 道题后，这里会给出你的结果。';
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

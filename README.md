@@ -1,6 +1,6 @@
 # Explore
 
-个人小项目的静态门户：一个仓库、一个首页、每个项目一个独立子站。当前收录北京旅行项目（故宫导览 + 恭王府笔记），后续可直接在 `projects/` 下增加教育、游戏等纯 JS 项目。
+个人小项目的静态门户：一个仓库、一个首页、每个项目一个独立子站。当前收录北京旅行项目（故宫导览 + 恭王府笔记）和知识文档库（HTTP 协议演进史、JavaScript 原型链与垃圾回收），后续可直接在 `projects/` 下增加教育、游戏等纯 JS 项目。
 
 - 线上地址：<https://ch4osho.github.io/explore/>
 - 技术栈：Vite 5 + 原生 JS，无后端，托管在 GitHub Pages
@@ -27,11 +27,18 @@ npm run preview  # 本地预览构建产物
 │  └─ theme.css                # 公共设计变量与基础样式
 ├─ projects/
 │  ├─ _template/               # 新项目模板，下划线开头不参与构建
-│  └─ travel/                  # 北京旅行项目
-│     ├─ index.html            # 故宫导览
-│     ├─ gongwangfu.html       # 恭王府笔记
-│     ├─ assets/               # 项目自己的图片
-│     └─ src/                  # 项目自己的 JS/CSS/数据
+│  ├─ travel/                  # 北京旅行项目
+│  │  ├─ index.html            # 故宫导览
+│  │  ├─ gongwangfu.html       # 恭王府笔记
+│  │  ├─ assets/               # 项目自己的图片
+│  │  └─ src/                  # 项目自己的 JS/CSS/数据
+│  └─ docs/                    # 知识文档库
+│     ├─ index.html            # 文档列表
+│     ├─ docs.js               # 文档注册表（新增文档改这里）
+│     ├─ style.css             # 列表页样式
+│     ├─ main.js               # 列表渲染与分类筛选
+│     ├─ http-evolution.html   # HTTP 协议演进史
+│     └─ js-prototype-gc-review.html  # 原型链与垃圾回收
 ├─ public/                     # 站点级公共静态资源（如 favicon）
 ├─ vite.config.js              # 多页面入口自动发现 + 本地开发接口
 └─ .github/workflows/deploy.yml
@@ -72,6 +79,12 @@ npm run preview  # 本地预览构建产物
 4. `npm run dev` 本地确认，然后提交并推送，GitHub Actions 会自动重新构建部署。
 
 项目入口形如：`https://ch4osho.github.io/explore/projects/<项目id>/`。
+
+## 新增一篇文档
+
+1. 把独立的 HTML 文档放到 `projects/docs/` 目录。
+2. 在 `projects/docs/docs.js` 的 `docs` 数组里增加一条记录，填写 `file`、`title`、`summary`、`category`、`tags` 等字段；`subtitle` 可选。
+3. 运行 `npm run dev`，打开 `http://localhost:5173/projects/docs/` 检查文档列表和页面链接。
 
 ## 部署与路径
 
