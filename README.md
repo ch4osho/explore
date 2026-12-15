@@ -2,7 +2,7 @@
 
 个人小项目的静态门户：一个仓库、一个首页、每个项目一个独立子站。当前收录北京旅行项目（故宫导览 + 恭王府笔记），后续可直接在 `projects/` 下增加教育、游戏等纯 JS 项目。
 
-- 线上地址（仓库名为 `explore`）：<https://ch4osho.github.io/explore/>
+- 线上地址：<https://ch4osho.github.io/explore/>
 - 技术栈：Vite 5 + 原生 JS，无后端，托管在 GitHub Pages
 
 ## 本地运行
@@ -79,13 +79,3 @@ npm run preview  # 本地预览构建产物
 - 部署 base 由工作流按当前仓库名写入 `BASE_PATH`，所以仓库改名后下一次部署会自然切换到新路径，不需要改代码。
 - 如果以后绑定自定义域名，把工作流里的 `BASE_PATH` 改成 `/`，或在仓库 Variables 中配置。
 - GitHub Pages 没有后端。旅游页面里的“添加锚点 / 校准”写入接口只存在于 `npm run dev` 的开发服务器；线上只能读取静态数据。其他项目请默认按纯前端方案设计。
-
-## 仓库改名
-
-本地 Git 远程目前仍指向旧名称 `beijing-travel`。先把 GitHub 上的仓库重命名为 `explore`，再执行：
-
-```bash
-git remote set-url origin git@github.com:ch4osho/explore.git
-```
-
-GitHub Pages 地址随后变为 `https://ch4osho.github.io/explore/`，部署工作流会在下一次运行时自动使用新仓库名作为 base。
