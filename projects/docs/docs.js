@@ -28,4 +28,14 @@ export const docs = [
     category: '前端',
     tags: ['JavaScript', '原型链', '垃圾回收'],
   },
+  {
+    id: 'js-prototype-chain-review',
+    file: 'js-prototype-chain-review.html',
+    title: '有事问祖先，直到问无可问',
+    subtitle: 'JavaScript 原型链回顾',
+    summary:
+      '一份由浅入深的 JavaScript 原型链课程：用生活比喻、可交互实验、底层原理和课后习题，讲清属性查找、构造函数、继承与常见陷阱。',
+    category: '前端',
+    tags: ['JavaScript', '原型链', '课程'],
+  },
 ]

@@ -1,0 +1,3159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="description" content="有事问祖先，直到问无可问：一份由浅入深的 JavaScript 原型链回顾，含生活比喻、可交互实验、底层原理与课后习题。">
+<title>有事问祖先，直到问无可问 · JavaScript 原型链回顾</title>
+<style>
+/* ============================================================
+   00. Tokens & base
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#f4f0e7;
+  --paper-deep:#ebe4d6;
+  --surface:#fffdf8;
+  --surface-2:#f8f3e9;
+  --surface-3:#f1e9da;
+  --ink:#17211d;
+  --ink-2:#34413b;
+  --muted:#5e6a62;
+  --faint:#657168;
+  --line:#d9cfbd;
+  --line-soft:#e7dfd0;
+  --line-strong:#c9bda6;
+  --red:#c64b34;
+  --red-dark:#9e3624;
+  --red-soft:#f8e6df;
+  --red-line:#eabfb2;
+  --green:#0c6b61;
+  --green-deep:#084d46;
+  --green-soft:#dfeee8;
+  --green-line:#b8d7cd;
+  --gold:#ae771b;
+  --gold-dark:#7f5610;
+  --gold-soft:#f5ead0;
+  --gold-line:#e5d2ad;
+  --blue:#2e5d99;
+  --blue-soft:#e8eff7;
+  --blue-line:#c9d8ea;
+  --code-bg:#14211e;
+  --code-head:#0e1a17;
+  --code-line:#263a33;
+  --shadow-sm:0 1px 2px rgba(23,33,29,.04),0 10px 26px -20px rgba(23,33,29,.3);
+  --shadow-md:0 2px 4px rgba(23,33,29,.04),0 28px 60px -40px rgba(23,33,29,.4);
+  --radius:18px;
+  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+  --mono:"Cascadia Code","SFMono-Regular","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+}
+html{
+  scroll-behavior:smooth;
+  scroll-padding-top:92px;
+  -webkit-text-size-adjust:100%;
+}
+body{
+  margin:0;
+  min-width:320px;
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.82;
+  background:
+    radial-gradient(1000px 620px at 102% -4%, rgba(198,75,52,.08), transparent 60%),
+    radial-gradient(860px 560px at -12% 22%, rgba(12,107,97,.065), transparent 56%),
+    var(--paper);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow-x:hidden;
+}
+::selection{background:rgba(198,75,52,.2);color:#1b120e}
+[hidden]{display:none!important}
+h1,h2,h3,h4{color:var(--ink);margin-top:0}
+h1,h2,h3{font-family:var(--serif)}
+p{margin:0 0 1.05em}
+a{color:var(--green-deep)}
+strong{font-weight:700;color:var(--ink)}
+ul,ol{margin-top:0}
+button{font:inherit}
+code{
+  font-family:var(--mono);
+  font-size:.86em;
+  color:var(--red-dark);
+  background:rgba(198,75,52,.075);
+  border:1px solid rgba(158,54,36,.13);
+  border-radius:5px;
+  padding:.08em .36em;
+  word-break:break-word;
+}
+:focus-visible{outline:3px solid rgba(46,93,153,.45);outline-offset:3px;border-radius:5px}
+.container{width:min(1180px,calc(100% - 56px));margin-inline:auto}
+.nowrap{white-space:nowrap}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.skip-link{position:fixed;left:16px;top:-80px;z-index:200;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;text-decoration:none;transition:top .2s}
+.skip-link:focus{top:12px}
+
+/* ============================================================
+   01. Chrome: progress, top bar, TOC, footer, to-top
+   ============================================================ */
+.scroll-progress{position:fixed;inset:0 0 auto 0;height:3px;z-index:120;background:transparent;pointer-events:none}
+.scroll-progress span{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--red),#d9953e 55%,var(--green));transition:transform .08s linear}
+.topbar{
+  position:sticky;top:0;z-index:100;
+  background:rgba(244,240,231,.88);
+  border-bottom:1px solid rgba(217,207,189,.72);
+  -webkit-backdrop-filter:blur(14px) saturate(1.2);
+  backdrop-filter:blur(14px) saturate(1.2);
+}
+.topbar-inner{width:min(1180px,calc(100% - 56px));height:70px;margin-inline:auto;display:flex;align-items:center;gap:22px}
+.brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;flex:0 0 auto}
+.brand-seal{
+  width:36px;height:36px;display:grid;place-items:center;border-radius:8px;
+  background:linear-gradient(145deg,var(--red),#a33a25);color:#fff7ec;
+  font-family:var(--serif);font-size:19px;font-weight:700;line-height:1;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.24),0 6px 14px -8px rgba(158,54,36,.75);
+  transform:rotate(-3deg);
+}
+.brand-text{display:flex;flex-direction:column;line-height:1.2}
+.brand-text strong{font-family:var(--serif);font-size:1.05rem;letter-spacing:.05em}
+.brand-text small{font-family:var(--mono);font-size:.6rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-top:2px}
+.topnav{margin-left:auto;display:flex;align-items:center;gap:2px}
+.topnav a{
+  color:var(--muted);text-decoration:none;font-size:.82rem;line-height:1;
+  padding:9px 10px;border-radius:999px;white-space:nowrap;transition:color .18s,background .18s;
+}
+.topnav a:hover{color:var(--ink);background:rgba(23,33,29,.055)}
+.topnav a.is-active{color:var(--red-dark);background:var(--red-soft)}
+.topbar-cta{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;text-decoration:none;
+  padding:9px 15px;border-radius:999px;background:var(--ink);color:#fbf6ec;
+  font-size:.8rem;font-weight:600;line-height:1.2;white-space:nowrap;
+  transition:transform .2s,background .2s,box-shadow .2s;
+}
+.topbar-cta:hover{background:var(--green-deep);transform:translateY(-1px);box-shadow:0 10px 20px -14px rgba(8,77,70,.9)}
+.topbar-cta.is-active{background:var(--red-dark)}
+.toc{position:sticky;top:96px;align-self:start;padding-top:6px}
+.toc-title{margin:0 0 14px;font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;color:var(--faint);text-transform:uppercase}
+.toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li{margin:0}
+.toc a{
+  display:flex;align-items:baseline;gap:9px;margin-left:-1px;padding:8px 0 8px 15px;
+  border-left:2px solid transparent;color:var(--muted);text-decoration:none;
+  font-size:.84rem;line-height:1.45;transition:color .18s,border-color .18s,padding .18s;
+}
+.toc a .idx{font-family:var(--mono);font-size:.66rem;color:var(--faint);transition:color .18s}
+.toc a:hover{color:var(--ink);padding-left:18px}
+.toc a.is-active{color:var(--red-dark);border-left-color:var(--red);font-weight:600}
+.toc a.is-active .idx{color:var(--red)}
+.toc-tip{
+  margin-top:24px;padding:13px 14px;border:1px dashed var(--line-strong);border-radius:12px;
+  background:rgba(255,253,248,.55);font-size:.76rem;line-height:1.75;color:var(--muted);
+}
+.toc-tip strong{display:block;color:var(--ink-soft);font-size:.78rem;margin-bottom:3px}
+.mobile-toc{display:none}
+.to-top{
+  position:fixed;right:22px;bottom:22px;z-index:90;width:42px;height:42px;
+  display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:50%;
+  background:rgba(255,253,248,.92);color:var(--ink);cursor:pointer;
+  font-size:1rem;line-height:1;box-shadow:var(--shadow-sm);
+  opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s,transform .2s,visibility .2s,background .2s;
+}
+.to-top.is-visible{opacity:1;visibility:visible;transform:none}
+.to-top:hover{background:var(--surface);transform:translateY(-2px)}
+.site-footer{margin-top:80px;background:#131f1b;color:#d9e5df;position:relative;overflow:hidden}
+.site-footer::before{content:"";position:absolute;right:-140px;top:-180px;width:460px;height:460px;border-radius:50%;background:radial-gradient(circle,rgba(198,75,52,.24),transparent 66%);pointer-events:none}
+.footer-inner{position:relative;padding:62px 0 48px}
+.footer-mark{font-family:var(--serif);font-size:clamp(2.1rem,5vw,3.6rem);line-height:1.25;letter-spacing:-.02em;color:#fbf6ec;margin:0 0 12px}
+.footer-mark code{color:#f2c17a;background:rgba(242,193,122,.1);border-color:rgba(242,193,122,.24);font-size:.82em}
+.footer-inner>p:not(.footer-mark){max-width:62ch;color:#aebfb6;font-size:.92rem}
+.footer-small{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.1);font-family:var(--mono);font-size:.68rem;letter-spacing:.04em;color:#7f9389}
+
+/* ============================================================
+   02. Hero
+   ============================================================ */
+.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line-soft)}
+.hero::before{
+  content:"";position:absolute;right:-160px;top:-250px;width:680px;height:680px;border-radius:50%;
+  background:radial-gradient(circle,rgba(198,75,52,.12),rgba(198,75,52,.025) 48%,transparent 70%);pointer-events:none;
+}
+.hero::after{
+  content:"";position:absolute;left:-240px;bottom:-360px;width:640px;height:640px;border-radius:50%;
+  background:radial-gradient(circle,rgba(12,107,97,.1),transparent 68%);pointer-events:none;
+}
+.hero-inner{
+  position:relative;width:min(1180px,calc(100% - 56px));margin-inline:auto;
+  display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:54px;align-items:center;
+  padding:clamp(64px,8vw,104px) 0 clamp(58px,7vw,84px);
+}
+.hero-copy{position:relative;z-index:1}
+.eyebrow{
+  display:flex;align-items:center;gap:11px;margin:0 0 24px;
+  font-family:var(--mono);font-size:.7rem;font-weight:600;letter-spacing:.16em;color:var(--red-dark);text-transform:uppercase;
+}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--red);flex:0 0 auto}
+.hero h1{
+  margin:0 0 28px;font-size:clamp(2.85rem,5.6vw,5.2rem);font-weight:700;line-height:1.2;letter-spacing:-.035em;white-space:nowrap;
+}
+.ink-mark{
+  color:var(--red-dark);white-space:nowrap;
+  background:linear-gradient(transparent 73%,rgba(174,119,27,.3) 73%,rgba(174,119,27,.3) 94%,transparent 94%);
+  padding:0 .04em;
+}
+.hero-lead{max-width:33em;margin:0 0 15px;font-size:clamp(1.03rem,1.5vw,1.2rem);line-height:1.85;color:var(--ink-2)}
+.hero-lead strong{color:var(--green-deep)}
+.hero-sub{max-width:35em;margin:0;font-size:.92rem;line-height:1.85;color:var(--muted)}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 20px;border-radius:999px;text-decoration:none;font-size:.88rem;font-weight:600;line-height:1.3;
+  transition:transform .2s,box-shadow .2s,background .2s,border-color .2s;
+}
+.btn-primary{background:var(--ink);color:#fbf6ec;box-shadow:0 16px 30px -22px rgba(23,33,29,.95)}
+.btn-primary:hover{background:var(--green-deep);transform:translateY(-2px);box-shadow:0 18px 34px -22px rgba(8,77,70,.95)}
+.btn-ghost{border:1px solid var(--line-strong);color:var(--ink-2);background:rgba(255,253,248,.5)}
+.btn-ghost:hover{background:var(--surface);border-color:var(--ink-2);transform:translateY(-2px)}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px 0;margin:28px 0 0;padding:0;list-style:none;font-family:var(--mono);font-size:.7rem;color:var(--muted);letter-spacing:.01em}
+.hero-meta li{display:flex;align-items:center}
+.hero-meta li+li::before{content:"";width:3px;height:3px;border-radius:50%;background:var(--line-strong);margin:0 11px}
+.hero-art{position:relative;z-index:1;padding:0 12px 22px 0}
+.lookup-card{
+  position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:16px 16px 0 -7px rgba(12,107,97,.075),var(--shadow-md);overflow:hidden;
+}
+.lookup-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 18px;border-bottom:1px dashed var(--line);background:rgba(248,243,233,.56)}
+.lookup-card-top span:first-child{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;color:var(--muted)}
+.window-dots{display:flex;gap:5px}
+.window-dots i{width:7px;height:7px;border-radius:50%;background:var(--line-strong)}
+.window-dots i:nth-child(1){background:#d77b65}
+.window-dots i:nth-child(2){background:#d6a54c}
+.window-dots i:nth-child(3){background:#77aa95}
+.lookup-query{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 12px}
+.lookup-query code{font-size:.96rem;padding:.2em .45em;background:var(--ink);color:#f7efe2;border-color:var(--ink)}
+.found-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--green-soft);color:var(--green-deep);font-family:var(--mono);font-size:.63rem;font-weight:600;letter-spacing:.05em;border:1px solid var(--green-line);white-space:nowrap}
+.found-pill::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--green)}
+.lineage{padding:4px 20px 14px}
+.lineage-node{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);transition:background .2s}
+.lineage-dot{width:9px;height:9px;border-radius:50%;background:var(--line-strong);flex:0 0 auto}
+.lineage-text{min-width:0;flex:1}
+.lineage-name{display:block;font-family:var(--mono);font-size:.78rem;font-weight:700;color:var(--ink);line-height:1.45}
+.lineage-own{display:block;font-family:var(--mono);font-size:.65rem;color:var(--muted);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lineage-state{flex:0 0 auto;font-family:var(--mono);font-size:.61rem;color:var(--faint);border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:rgba(255,253,248,.7);white-space:nowrap}
+.lineage-node.is-scanned{background:rgba(248,243,233,.7)}
+.lineage-node.is-hit{border-color:var(--green-line);background:var(--green-soft);box-shadow:0 0 0 3px rgba(12,107,97,.07)}
+.lineage-node.is-hit .lineage-dot{background:var(--green);box-shadow:0 0 0 4px rgba(12,107,97,.12)}
+.lineage-node.is-hit .lineage-state{color:var(--green-deep);border-color:var(--green-line);background:rgba(255,255,255,.6);font-weight:700}
+.lineage-node.is-end{background:transparent;border-style:dashed;padding:8px 12px}
+.lineage-node.is-end .lineage-name{color:var(--faint);font-weight:600}
+.lineage-link{height:23px;margin-left:18px;border-left:1px dashed var(--line-strong);position:relative}
+.lineage-link span{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:.58rem;color:var(--faint);letter-spacing:.01em;background:var(--surface);padding:0 5px;white-space:nowrap}
+.lookup-result{margin:0 20px 20px;padding:11px 14px;border-radius:10px;background:var(--ink);color:#efe7d7;font-family:var(--mono);font-size:.68rem;line-height:1.65;display:flex;gap:8px;align-items:flex-start}
+.lookup-result::before{content:"→";color:#e8b66c;flex:0 0 auto}
+.hero-stamp{
+  position:absolute;right:-4px;bottom:-8px;width:70px;height:70px;border:2px solid var(--red);border-radius:50%;
+  display:grid;place-items:center;background:rgba(244,240,231,.9);color:var(--red-dark);
+  font-family:var(--serif);font-size:.9rem;font-weight:700;line-height:1.18;letter-spacing:.08em;text-align:center;
+  transform:rotate(8deg);box-shadow:0 0 0 3px rgba(244,240,231,.65),0 8px 18px -12px rgba(158,54,36,.6);
+}
+
+/* ============================================================
+   03. Route overview
+   ============================================================ */
+.route{background:linear-gradient(180deg,rgba(235,228,214,.42),rgba(235,228,214,.16));border-bottom:1px solid var(--line-soft)}
+.route-inner{padding:56px 0 62px}
+.route-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:26px}
+.route-head h2{font-size:clamp(1.7rem,3vw,2.35rem);line-height:1.3;margin:0 0 8px}
+.route-head p{max-width:42em;margin:0;color:var(--muted);font-size:.9rem}
+.route-kicker{margin:0 0 8px;font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.14em;color:var(--red-dark);text-transform:uppercase}
+.route-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.route-card{
+  position:relative;display:flex;flex-direction:column;min-height:192px;padding:18px 19px 17px;
+  background:rgba(255,253,248,.72);border:1px solid var(--line);border-radius:15px;text-decoration:none;
+  transition:transform .22s,box-shadow .22s,border-color .22s,background .22s;overflow:hidden;
+}
+.route-card:hover{transform:translateY(-4px);background:var(--surface);border-color:var(--line-strong);box-shadow:var(--shadow-sm)}
+.route-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
+.route-num{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;color:var(--faint)}
+.level-meter{display:flex;gap:3px;align-items:flex-end;height:14px}
+.level-meter i{display:block;width:4px;border-radius:1px;background:var(--line);opacity:1}
+.level-meter i:nth-child(1){height:5px}.level-meter i:nth-child(2){height:8px}.level-meter i:nth-child(3){height:11px}.level-meter i:nth-child(4){height:14px}
+.level-meter i.on{background:var(--red)}
+.route-card h3{font-size:1.16rem;line-height:1.4;margin:0 0 7px}
+.route-card p{margin:0 0 16px;font-size:.82rem;line-height:1.72;color:var(--muted)}
+.route-card .route-go{margin-top:auto;font-family:var(--mono);font-size:.68rem;color:var(--red-dark);letter-spacing:.03em}
+.route-card .route-go::after{content:"  ↗";font-size:.8em}
+.route-card--deep{background:rgba(19,31,27,.96);border-color:#233b33;box-shadow:0 18px 40px -34px rgba(19,31,27,.9)}
+.route-card--deep .route-num{color:#91a69b}
+.route-card--deep h3{color:#f6f0e4}
+.route-card--deep p{color:#b1c2b9}
+.route-card--deep .route-go{color:#e6b66d}
+.route-card--deep .level-meter i{background:#334a41}
+.route-card--deep .level-meter i.on{background:#e08a6d}
+
+/* ============================================================
+   04. Shell, TOC, chapters, prose
+   ============================================================ */
+.shell{
+  display:grid;grid-template-columns:190px minmax(0,860px);gap:56px;align-items:start;
+  width:min(1180px,calc(100% - 56px));margin-inline:auto;padding:72px 0 20px;
+}
+.content{min-width:0}
+.chapter{position:relative;min-width:0}
+.chapter+.chapter{margin-top:88px;padding-top:78px;border-top:1px solid var(--line)}
+.chapter-head{position:relative;margin-bottom:30px}
+.chapter-ghost{
+  position:absolute;right:-4px;top:-44px;font-family:var(--serif);font-size:7.8rem;font-weight:700;line-height:1;
+  color:rgba(23,33,29,.045);letter-spacing:-.05em;pointer-events:none;user-select:none;
+}
+.chapter-label{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 13px;font-family:var(--mono);font-size:.7rem;font-weight:600;letter-spacing:.13em;color:var(--red-dark);text-transform:uppercase}
+.chapter-label::before{content:"";width:26px;height:1px;background:var(--red);flex:0 0 auto}
+.chapter-label span{color:var(--faint);font-weight:500;letter-spacing:.06em}
+.chapter h2{position:relative;margin:0 0 14px;font-size:clamp(2rem,4.2vw,3.15rem);font-weight:700;line-height:1.24;letter-spacing:-.03em}
+.lead{max-width:64ch;margin:0;color:var(--ink-2);font-size:1.06rem;line-height:1.9}
+.prose{min-width:0}
+.prose p{max-width:72ch;line-height:1.9}
+.prose h3{margin:46px 0 16px;font-size:1.55rem;line-height:1.4;letter-spacing:-.015em}
+.prose h4{margin:30px 0 11px;font-size:1.02rem;line-height:1.5;font-weight:700;letter-spacing:-.005em}
+.prose ul,.prose ol{max-width:72ch;padding-left:1.35em;margin:0 0 1.1em;line-height:1.88}
+.prose li{margin:.32em 0}
+.prose li::marker{color:var(--red-dark);font-family:var(--mono);font-size:.86em}
+.prose a:not(.btn){text-decoration-thickness:1px;text-underline-offset:3px}
+.prose hr{border:0;border-top:1px dashed var(--line);margin:40px 0}
+.thesis{
+  position:relative;margin:26px 0;padding:4px 0 4px 22px;border-left:3px solid var(--red);
+  font-family:var(--serif);font-size:clamp(1.22rem,2.2vw,1.55rem);font-weight:600;line-height:1.65;color:var(--ink);
+}
+.thesis em{font-style:normal;color:var(--red-dark)}
+.thesis p{margin:0;max-width:none}
+.thesis code{background:transparent;border:0;color:inherit;font-size:.84em;padding:0}
+.small-note{font-size:.84rem;line-height:1.8;color:var(--muted)}
+.prose .small-note{max-width:72ch}
+.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0}
+.three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.mini-card{padding:17px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,253,248,.66)}
+.mini-card h4{margin:0 0 7px;font-size:.92rem;line-height:1.5}
+.mini-card p{margin:0;font-size:.86rem;color:var(--muted);line-height:1.78}
+.mini-card .k{display:block;margin-bottom:8px;font-family:var(--mono);font-size:.67rem;font-weight:600;letter-spacing:.08em;color:var(--red-dark);text-transform:uppercase}
+
+/* ============================================================
+   05. Metaphor, callouts, code
+   ============================================================ */
+.metaphor{
+  display:grid;grid-template-columns:42px minmax(0,1fr);gap:14px;margin:28px 0;padding:18px 20px;
+  background:linear-gradient(135deg,rgba(245,234,208,.94),rgba(248,238,218,.72));border:1px solid var(--gold-line);border-radius:15px;
+}
+.metaphor-mark{
+  width:38px;height:38px;display:grid;place-items:center;border-radius:50%;
+  background:var(--gold);color:#fffaf0;font-family:var(--serif);font-size:1.03rem;font-weight:700;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.24),0 8px 16px -12px rgba(127,86,16,.9);
+}
+.metaphor-label{display:block;margin:1px 0 5px;font-family:var(--mono);font-size:.64rem;font-weight:700;letter-spacing:.12em;color:var(--gold-dark);text-transform:uppercase}
+.metaphor p{margin:0;color:#493b22;font-size:.93rem;line-height:1.85;max-width:none}
+.metaphor p+p{margin-top:.55em}
+.metaphor strong{color:#3e2f15}
+.callout{margin:27px 0;padding:17px 19px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.callout-label{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-family:var(--mono);font-size:.64rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.callout-label::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.callout p{max-width:none;margin:0;font-size:.92rem;line-height:1.86}
+.callout p+p{margin-top:.65em}
+.callout--key{background:var(--green-soft);border-color:var(--green-line)}
+.callout--key .callout-label{color:var(--green-deep)}
+.callout--warn{background:var(--red-soft);border-color:var(--red-line)}
+.callout--warn .callout-label{color:var(--red-dark)}
+.callout--deep{background:var(--blue-soft);border-color:var(--blue-line)}
+.callout--deep .callout-label{color:var(--blue)}
+.codeblock{
+  margin:23px 0;border:1px solid #273c34;border-radius:14px;overflow:hidden;background:var(--code-bg);
+  box-shadow:0 24px 50px -42px rgba(14,26,23,.95);
+}
+.code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px 9px 16px;background:var(--code-head);border-bottom:1px solid var(--code-line)}
+.code-file{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.65rem;letter-spacing:.03em;color:#8fa59b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.code-file::before{content:"";width:7px;height:7px;border-radius:50%;background:#d5a04d;box-shadow:0 0 0 3px rgba(213,160,77,.12);flex:0 0 auto}
+.copy-btn{
+  border:1px solid #324940;background:transparent;color:#b5c7bd;padding:4px 9px;border-radius:6px;
+  font-family:var(--mono);font-size:.64rem;line-height:1.5;cursor:pointer;transition:background .18s,color .18s,border-color .18s;flex:0 0 auto;
+}
+.copy-btn:hover{background:#21372f;color:#fff;border-color:#4a675c}
+.copy-btn.is-copied{color:#c9e7d8;border-color:#5d8d77}
+.codeblock pre{margin:0;padding:18px 20px 20px;overflow-x:auto;font-family:var(--mono);font-size:.83rem;line-height:1.85;color:#e4eee8;tab-size:2;scrollbar-color:#365046 transparent}
+.codeblock code{display:block;min-width:max-content;padding:0;background:none;border:0;border-radius:0;color:inherit;font-family:inherit;font-size:inherit;white-space:pre;word-break:normal}
+.tok-com{color:#7e968c;font-style:italic}
+.tok-str{color:#e8c27b}
+.tok-kw{color:#ef8b73}
+.tok-num{color:#b5d49b}
+.tok-builtin{color:#8dc9d8}
+.tok-call{color:#e9edc9}
+.codeblock--plain pre{padding-top:16px}
+.codeblock--plain .code-head{display:none}
+.table-wrap{margin:24px 0;overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:rgba(255,253,248,.6)}
+table{width:100%;border-collapse:collapse;min-width:600px;font-size:.84rem;line-height:1.75}
+th,td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line-soft)}
+th{font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.07em;color:var(--muted);text-transform:uppercase;background:rgba(241,233,218,.6);white-space:nowrap}
+th code{text-transform:none;letter-spacing:0}
+tbody tr:last-child td{border-bottom:0}
+td:first-child{color:var(--ink);font-weight:600}
+td code{white-space:nowrap}
+.identity-list{display:grid;gap:7px;margin:22px 0 26px;padding:0;list-style:none}
+.identity{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:rgba(255,253,248,.7)}
+.identity code{background:rgba(23,33,29,.055);border-color:transparent;color:var(--ink-2);font-size:.78rem;text-align:left}
+.identity-val{flex:0 0 auto;font-family:var(--mono);font-size:.72rem;font-weight:700;color:var(--green-deep)}
+.identity-val.is-false{color:var(--red-dark)}
+.chain-flow{display:flex;align-items:center;gap:8px;margin:18px 0 24px;padding:14px 2px 16px;overflow-x:auto;scrollbar-width:thin}
+.chain-flow--wrap{flex-wrap:wrap;overflow-x:visible}
+.flow-node{flex:0 0 auto;display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);font-family:var(--mono);font-size:.75rem;line-height:1.45;color:var(--ink);white-space:nowrap}
+.flow-node small{font-family:var(--sans);font-size:.62rem;color:var(--muted);font-weight:400}
+.flow-node--green{background:var(--green);border-color:var(--green);color:#f5fbf7}
+.flow-node--green small{color:#c5ded5}
+.flow-node--gold{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-dark)}
+.flow-node--muted{background:transparent;border-style:dashed;color:var(--faint)}
+.flow-link{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--red-dark);font-family:var(--mono);font-size:.72rem;line-height:1.3}
+.flow-link small{font-family:var(--mono);font-size:.54rem;color:var(--faint);white-space:nowrap}
+.relation-wrap{margin:24px 0 26px;border:1px solid var(--line);border-radius:16px;background:rgba(255,253,248,.66);padding:12px 12px 6px;overflow:hidden}
+.relation-svg{display:block;width:100%;height:auto;max-width:520px;margin:0 auto}
+.relation-legend{display:flex;flex-wrap:wrap;gap:7px 20px;justify-content:center;padding:4px 10px 12px;font-size:.75rem;color:var(--muted)}
+.relation-legend span{display:inline-flex;align-items:center;gap:7px}
+.legend-line{width:24px;height:0;border-top:2px solid var(--green);display:inline-block}
+.legend-line--dashed{border-top:1px dashed var(--red)}
+.svg-node{fill:var(--surface);stroke:var(--line-strong);stroke-width:1.5}
+.svg-node--fn{fill:var(--green);stroke:var(--green)}
+.svg-node--proto{fill:var(--gold-soft);stroke:var(--gold)}
+.svg-label{font-family:var(--mono);font-size:15px;font-weight:700;fill:var(--ink)}
+.svg-label--light{fill:#f7fbf8}
+.svg-sub{font-family:var(--sans);font-size:11px;fill:var(--muted)}
+.svg-sub--light{fill:#c8e0d7}
+.svg-arrow{fill:none;stroke:var(--green);stroke-width:1.7;marker-end:url(#arrow-green)}
+.svg-arrow--dashed{fill:none;stroke:var(--red);stroke-width:1.5;stroke-dasharray:5 5;marker-end:url(#arrow-red)}
+.svg-edge-label{font-family:var(--mono);font-size:11px;fill:var(--green-deep)}
+.svg-edge-label--red{fill:var(--red-dark)}
+
+/* ============================================================
+   06. Labs: shared & lookup
+   ============================================================ */
+.lab{
+  position:relative;margin:30px 0 32px;padding:22px;border:1px solid var(--line);border-radius:19px;
+  background:rgba(255,253,248,.92);box-shadow:var(--shadow-sm);overflow:hidden;
+}
+.lab::before{content:"";position:absolute;left:0;top:0;width:100%;height:3px;background:linear-gradient(90deg,var(--green),var(--gold) 52%,var(--red));opacity:.78}
+.lab-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 18px;margin-bottom:18px}
+.lab-kicker{margin:0 0 4px;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.13em;color:var(--red-dark);text-transform:uppercase}
+.lab h3{margin:0;font-size:1.32rem;line-height:1.38}
+.lab-sub{margin:5px 0 0;font-size:.81rem;line-height:1.7;color:var(--muted)}
+.lab-code-tag{flex:0 0 auto;max-width:100%;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);font-family:var(--mono);font-size:.63rem;color:var(--muted);white-space:nowrap}
+.lookup-grid{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:24px;align-items:start}
+.chain-stack{min-width:0}
+.chain-node{
+  position:relative;padding:12px 14px 12px 43px;border:1px solid var(--line);border-radius:12px;
+  background:var(--surface-2);transition:background .25s,border-color .25s,box-shadow .25s,opacity .25s,transform .25s;
+}
+.chain-node+.chain-arrow+.chain-node{margin-top:0}
+.chain-index{position:absolute;left:13px;top:14px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:rgba(23,33,29,.075);color:var(--muted);font-family:var(--mono);font-size:.61rem;font-weight:600}
+.chain-name{display:block;font-family:var(--mono);font-size:.8rem;font-weight:700;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.chain-own{margin-top:2px;font-family:var(--mono);font-size:.66rem;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.chain-own b{color:var(--ink-2);font-weight:600}
+.chain-arrow{position:relative;height:26px;margin-left:22px;border-left:1px dashed var(--line-strong)}
+.chain-arrow span{position:absolute;left:11px;top:50%;transform:translateY(-50%);padding:0 6px;background:var(--surface);font-family:var(--mono);font-size:.56rem;line-height:1.6;color:var(--faint);white-space:nowrap}
+.chain-node.is-checking{border-color:var(--gold);background:var(--gold-soft);box-shadow:0 0 0 3px rgba(174,119,27,.11)}
+.chain-node.is-checking .chain-index{background:var(--gold);color:#fff}
+.chain-node.is-hit{border-color:var(--green);background:var(--green-soft);box-shadow:0 0 0 3px rgba(12,107,97,.1);transform:translateX(3px)}
+.chain-node.is-hit .chain-index{background:var(--green);color:#fff}
+.chain-node.is-miss{opacity:.55}
+.chain-node.is-skip{opacity:.32}
+.chain-node--null{background:transparent;border-style:dashed}
+.chain-node--null .chain-index{background:transparent;border:1px solid var(--line-strong);color:var(--faint)}
+.lookup-console{min-width:0}
+.console-label{margin:2px 0 9px;font-family:var(--mono);font-size:.63rem;font-weight:600;letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+.query-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:13px}
+.query-chip{
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);border-radius:999px;
+  padding:5px 12px;font-family:var(--mono);font-size:.73rem;line-height:1.5;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s,transform .18s,opacity .18s;
+}
+.query-chip:hover:not(:disabled){background:var(--ink);border-color:var(--ink);color:#f8f2e7;transform:translateY(-1px)}
+.query-chip.is-active{background:var(--ink);border-color:var(--ink);color:#f8f2e7}
+.query-chip:disabled{opacity:.55;cursor:wait}
+.console-screen{
+  min-height:154px;padding:14px 15px;border-radius:12px;background:var(--code-bg);border:1px solid #2a4037;
+  font-family:var(--mono);font-size:.72rem;line-height:1.85;color:#dbe7e1;overflow:hidden;
+}
+.console-line{display:block;overflow-wrap:anywhere}
+.console-line--q{color:#f1c17a}
+.console-line--miss{color:#9fb2a8}
+.console-line--hit{color:#a9e0c7}
+.console-line--end{color:#f0a48f}
+.console-line--hint{color:#7f978d}
+.lookup-result-panel{
+  margin-top:12px;padding:11px 13px;border:1px solid var(--green-line);border-left:3px solid var(--green);
+  border-radius:9px;background:var(--green-soft);font-size:.82rem;line-height:1.7;color:var(--green-deep);
+}
+.lookup-result-panel.is-missing{border-color:var(--red-line);border-left-color:var(--red);background:var(--red-soft);color:var(--red-dark)}
+.lookup-result-panel strong{color:inherit}
+.lookup-hint{margin:11px 0 0;font-size:.77rem;line-height:1.7;color:var(--muted)}
+
+/* ============================================================
+   07. New operator lab
+   ============================================================ */
+.case-tabs{display:inline-flex;flex:0 0 auto;flex-wrap:nowrap;gap:3px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2)}
+.case-tab{border:0;background:transparent;border-radius:999px;padding:5px 11px;font-size:.72rem;line-height:1.5;color:var(--muted);cursor:pointer;transition:background .18s,color .18s,box-shadow .18s}
+.case-tab:hover{color:var(--ink)}
+.case-tab.is-active{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(23,33,29,.12);font-weight:600}
+.new-stage{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:18px;align-items:stretch}
+.new-code-col{min-width:0}
+.new-code-col .codeblock{margin:0;height:100%}
+.new-case-code[hidden]{display:none}
+.new-visual{min-width:0;display:flex;flex-direction:column;gap:11px}
+.obj-card{padding:14px 15px 12px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2);min-height:138px;transition:border-color .25s,background .25s,box-shadow .25s}
+.obj-card.is-live{border-color:var(--green-line);background:rgba(223,238,232,.48)}
+.obj-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.63rem;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.obj-badge{padding:2px 7px;border-radius:4px;background:var(--ink);color:#f8f2e7;font-size:.58rem;letter-spacing:.02em}
+.obj-props{list-style:none;margin:0 0 10px;padding:0;min-height:58px;display:flex;flex-direction:column;gap:5px;font-family:var(--mono);font-size:.73rem}
+.obj-prop{display:flex;align-items:baseline;gap:7px;padding:4px 8px;border-radius:6px;background:rgba(255,253,248,.7);border:1px solid rgba(217,207,189,.6);overflow-wrap:anywhere}
+.obj-prop-key{color:var(--red-dark)}
+.obj-prop-arrow{color:var(--faint)}
+.obj-prop-val{color:var(--green-deep)}
+.obj-empty{margin:0;min-height:58px;display:flex;align-items:center;font-family:var(--mono);font-size:.68rem;color:var(--faint);font-style:italic}
+.obj-proto{padding-top:9px;border-top:1px dashed var(--line);font-family:var(--mono);font-size:.63rem;line-height:1.65;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.obj-proto code{font-size:.92em}
+.new-result-card{padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface);transition:border-color .25s,background .25s}
+.new-result-card.is-override{border-color:var(--gold-line);background:var(--gold-soft)}
+.new-result-card.is-object-created{border-color:var(--green-line);background:var(--green-soft)}
+.result-title{display:flex;align-items:center;gap:8px;margin:0 0 5px;font-family:var(--mono);font-size:.63rem;font-weight:600;letter-spacing:.07em;color:var(--faint);text-transform:uppercase}
+.result-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold);flex:0 0 auto}
+.new-result-card.is-object-created .result-title::before{background:var(--green)}
+.new-result-card.is-override .result-title::before{background:var(--gold)}
+.result-body{margin:0;font-family:var(--mono);font-size:.74rem;line-height:1.75;color:var(--ink-2);overflow-wrap:anywhere}
+.new-caption{margin-top:18px;padding-top:16px;border-top:1px dashed var(--line)}
+.step-tag{display:inline-block;padding:2px 8px;border-radius:4px;background:var(--ink);color:#f7f0e4;font-family:var(--mono);font-size:.6rem;font-weight:600;letter-spacing:.08em;line-height:1.6}
+.new-caption h4{margin:9px 0 4px;font-family:var(--sans);font-size:1rem;line-height:1.5}
+.new-caption p{margin:0;font-size:.87rem;line-height:1.8;color:var(--muted);max-width:66ch}
+.new-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px}
+.step-dots{display:flex;align-items:center;gap:5px}
+.step-dots i{display:block;width:26px;height:4px;border-radius:99px;background:var(--line);transition:background .25s}
+.step-dots i.is-done{background:var(--gold-line)}
+.step-dots i.is-active{background:var(--red)}
+.lab-controls{display:flex;gap:7px}
+.lab-btn{
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);border-radius:999px;
+  padding:7px 14px;font-size:.76rem;line-height:1.4;font-weight:600;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s,transform .18s,opacity .18s;
+}
+.lab-btn:hover:not(:disabled){background:var(--ink);border-color:var(--ink);color:#f8f2e7;transform:translateY(-1px)}
+.lab-btn:disabled{opacity:.36;cursor:not-allowed}
+.lab-btn--primary{background:var(--ink);border-color:var(--ink);color:#f8f2e7}
+.lab-btn--primary:hover:not(:disabled){background:var(--green-deep);border-color:var(--green-deep)}
+
+/* ============================================================
+   08. Pitfalls
+   ============================================================ */
+.pitfall-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:26px 0 8px}
+.pitfall{padding:18px 18px 17px;border:1px solid var(--line);border-radius:15px;background:rgba(255,253,248,.72)}
+.pitfall-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.pitfall-num{font-family:var(--mono);font-size:.64rem;font-weight:700;letter-spacing:.1em;color:var(--red-dark)}
+.pitfall-tag{font-family:var(--mono);font-size:.56rem;letter-spacing:.07em;color:var(--faint);border:1px solid var(--line);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.pitfall h3{margin:0 0 8px;font-family:var(--sans);font-size:1.02rem;font-weight:700;line-height:1.5;letter-spacing:0}
+.pitfall p{margin:0 0 10px;font-size:.85rem;line-height:1.8;color:var(--muted)}
+.pitfall p:last-child{margin-bottom:0}
+.pitfall .codeblock{margin:11px 0 12px}
+.pitfall .codeblock pre{padding:12px 14px;font-size:.73rem;line-height:1.75;overflow-x:visible}
+.pitfall .codeblock code{white-space:pre-wrap;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.pitfall .codeblock .code-head{padding:6px 10px;font-size:.6rem}
+.pitfall .code-head .code-file{font-size:.6rem}
+.pitfall .code-head .copy-btn{padding:2px 6px;font-size:.56rem}
+
+/* ============================================================
+   09. Cheatsheet
+   ============================================================ */
+.lookup-flow{margin:24px 0 28px;padding:20px;border:1px solid var(--line);border-radius:16px;background:rgba(255,253,248,.72);overflow-x:auto}
+.flow-row{display:flex;align-items:stretch;gap:9px;min-width:650px}
+.flow-step{flex:1 1 0;min-width:0;padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.flow-step strong{display:block;margin-bottom:4px;font-family:var(--mono);font-size:.68rem;font-weight:700;color:var(--red-dark);letter-spacing:.02em}
+.flow-step p{margin:0;font-size:.77rem;line-height:1.7;color:var(--muted)}
+.flow-step--end{border-style:dashed;background:transparent}
+.flow-step--answer{border-color:var(--green-line);background:var(--green-soft)}
+.flow-step--answer strong{color:var(--green-deep)}
+.flow-sep{flex:0 0 auto;display:flex;align-items:center;color:var(--faint);font-family:var(--mono);font-size:.85rem}
+.rule-list{display:grid;gap:9px;margin:22px 0 28px;padding:0;list-style:none;counter-reset:rules}
+.rule-list li{position:relative;padding:12px 16px 12px 46px;border:1px solid var(--line);border-radius:11px;background:rgba(255,253,248,.65);font-size:.9rem;line-height:1.8;counter-increment:rules}
+.rule-list li::before{content:counter(rules);position:absolute;left:14px;top:12px;width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:var(--ink);color:#f8f2e7;font-family:var(--mono);font-size:.63rem;font-weight:700;line-height:1}
+.rule-list strong{color:var(--red-dark)}
+
+/* ============================================================
+   10. Quiz
+   ============================================================ */
+.quiz-dashboard{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 22px;align-items:center;
+  margin:28px 0 20px;padding:20px 22px 18px;border-radius:16px;background:#15241f;color:#eaf2ed;
+  box-shadow:0 26px 50px -42px rgba(21,36,31,.95);
+}
+.quiz-dash-copy{min-width:0}
+.quiz-dash-title{margin:0 0 4px;font-family:var(--serif);font-size:1.28rem;line-height:1.4;color:#fbf6ec}
+.quiz-dash-note{margin:0;font-size:.78rem;line-height:1.65;color:#9fb4aa}
+.quiz-score-wrap{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+.quiz-score{font-family:var(--serif);font-size:2.7rem;font-weight:700;line-height:1;color:#edbd76}
+.quiz-score-total{font-family:var(--mono);font-size:.74rem;color:#a9bcb2}
+.quiz-score-label{font-family:var(--mono);font-size:.59rem;letter-spacing:.1em;color:#849b90;text-transform:uppercase;margin-left:2px}
+.quiz-bar{grid-column:1/-1;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.quiz-bar span{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#df8266,#edbd76);transition:width .35s ease}
+.quiz-dash-bottom{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.quiz-remain{margin:0;font-size:.76rem;color:#a9bcb2}
+.quiz-reset{border:1px solid rgba(255,255,255,.19);background:transparent;color:#cfdcd5;border-radius:999px;padding:5px 12px;font-size:.71rem;line-height:1.5;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.quiz-reset:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.33);color:#fff}
+.quiz-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.quiz-card{
+  min-width:0;
+  padding:20px 21px 18px;border:1px solid var(--line);border-radius:16px;background:rgba(255,253,248,.78);
+  transition:border-color .25s,box-shadow .25s,background .25s;
+}
+.quiz-card .codeblock,.quiz-card .solution-panel,.quiz-card .options,.quiz-card .input-wrap{min-width:0;max-width:100%}
+.quiz-card.is-correct{border-color:var(--green-line);background:rgba(223,238,232,.39);box-shadow:inset 3px 0 0 var(--green)}
+.quiz-card.is-wrong{border-color:var(--red-line);background:rgba(248,230,223,.35);box-shadow:inset 3px 0 0 var(--red)}
+.quiz-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.q-index{font-family:var(--mono);font-size:.7rem;font-weight:700;letter-spacing:.06em;color:var(--red-dark);margin-right:2px}
+.badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:1px solid transparent;font-family:var(--mono);font-size:.58rem;font-weight:600;letter-spacing:.05em;line-height:1.7;white-space:nowrap}
+.badge--basic{background:var(--green-soft);border-color:var(--green-line);color:var(--green-deep)}
+.badge--mid{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-dark)}
+.badge--hard{background:var(--blue-soft);border-color:var(--blue-line);color:var(--blue)}
+.badge--type{background:rgba(23,33,29,.045);border-color:var(--line-soft);color:var(--muted);font-weight:500}
+.q-state{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-family:var(--mono);font-size:.61rem;color:var(--faint);white-space:nowrap}
+.quiz-card.is-correct .q-state{color:var(--green-deep)}
+.quiz-card.is-wrong .q-state{color:var(--red-dark)}
+.quiz-q{margin:0 0 13px;font-size:.98rem;font-weight:600;line-height:1.8;color:var(--ink)}
+.coding-title{margin:0 0 8px;font-family:var(--sans);font-size:1.04rem;font-weight:700;line-height:1.5;letter-spacing:-.005em}
+.quiz-card>.codeblock{margin:13px 0 15px}
+.quiz-card .req-list{margin:0 0 13px;padding-left:1.3em;font-size:.86rem;line-height:1.85;color:var(--muted)}
+.quiz-card .req-list li{margin:.22em 0}
+.options{border:0;margin:0 0 13px;padding:0;display:flex;flex-direction:column;gap:7px;min-width:0}
+.option{
+  display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface);font-size:.86rem;line-height:1.75;color:var(--ink-2);cursor:pointer;
+  transition:border-color .18s,background .18s,box-shadow .18s;
+}
+.option:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.option input{flex:0 0 auto;margin:.38em 0 0;accent-color:var(--red);width:15px;height:15px;cursor:pointer}
+.option-text{min-width:0}
+.option.is-selected{border-color:var(--ink-2);background:var(--surface-2)}
+.option.is-correct{border-color:#7cb39f;background:var(--green-soft)}
+.option.is-wrong{border-color:#da9a88;background:var(--red-soft)}
+.quiz-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.quiz-btn{
+  border:1px solid var(--ink);background:var(--ink);color:#f8f2e7;border-radius:999px;
+  padding:8px 16px;font-size:.78rem;font-weight:600;line-height:1.4;cursor:pointer;
+  transition:background .18s,transform .18s,border-color .18s,opacity .18s;
+}
+.quiz-btn:hover:not(:disabled){background:var(--green-deep);border-color:var(--green-deep);transform:translateY(-1px)}
+.quiz-btn:disabled{opacity:.45;cursor:default}
+.quiz-btn--ghost{border-color:var(--line-strong);background:transparent;color:var(--ink-2)}
+.quiz-btn--ghost:hover:not(:disabled){background:var(--surface-2);border-color:var(--ink-2);color:var(--ink);transform:translateY(-1px)}
+.input-wrap{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:4px}
+.answer-input{
+  flex:1 1 240px;min-width:0;padding:10px 13px;border:1px solid var(--line-strong);border-radius:9px;
+  background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:.82rem;line-height:1.5;
+  transition:border-color .18s,box-shadow .18s;
+}
+.answer-input::placeholder{color:var(--faint);opacity:.78}
+.answer-input:focus{outline:none;border-color:var(--ink-2);box-shadow:0 0 0 3px rgba(23,33,29,.08)}
+.answer-input:disabled{background:var(--surface-2);color:var(--ink-2)}
+.answer-input.is-correct{border-color:var(--green);background:var(--green-soft)}
+.answer-input.is-wrong{border-color:var(--red-line);background:var(--red-soft)}
+.answer-hint{margin:7px 0 0;font-size:.73rem;line-height:1.65;color:var(--faint)}
+.quiz-textarea{
+  display:block;width:100%;min-height:176px;margin:0 0 12px;padding:13px 14px;border:1px solid var(--line-strong);border-radius:11px;
+  background:#fcf9f2;color:var(--ink);font-family:var(--mono);font-size:.79rem;line-height:1.7;resize:vertical;
+  transition:border-color .18s,box-shadow .18s;
+}
+.quiz-textarea:focus{outline:none;border-color:var(--ink-2);box-shadow:0 0 0 3px rgba(23,33,29,.08)}
+.quiz-feedback{margin-top:13px;padding:11px 13px;border:1px solid var(--line);border-left:3px solid var(--line-strong);border-radius:9px;background:var(--surface-2);font-size:.84rem;line-height:1.8;color:var(--ink-2)}
+.quiz-feedback.is-correct{background:var(--green-soft);border-color:var(--green-line);border-left-color:var(--green)}
+.quiz-feedback.is-wrong{background:var(--red-soft);border-color:var(--red-line);border-left-color:var(--red)}
+.quiz-feedback p{margin:0}
+.quiz-feedback p+p{margin-top:.45em}
+.quiz-feedback strong{color:inherit}
+.solution-panel{margin-top:10px}
+.solution-panel .codeblock{margin:11px 0 0}
+.solution-note{margin:10px 0 0;font-size:.8rem;line-height:1.75;color:var(--muted)}
+.quiz-summary{margin-top:20px;padding:18px 20px;border:1px dashed var(--line-strong);border-radius:14px;background:rgba(255,253,248,.66)}
+.quiz-summary h3{margin:0 0 6px;font-family:var(--sans);font-size:1rem;line-height:1.5}
+.quiz-summary p{margin:0;font-size:.86rem;line-height:1.8;color:var(--muted)}
+.quiz-summary p+p{margin-top:.3em}
+.quiz-footnote{margin:16px 0 0;font-size:.77rem;line-height:1.75;color:var(--faint)}
+.noscript-note{margin:20px 0;padding:14px 16px;border:1px solid var(--gold-line);border-radius:10px;background:var(--gold-soft);font-size:.86rem;color:var(--gold-dark)}
+
+/* ============================================================
+   11. Motion & responsive
+   ============================================================ */
+@keyframes soft-pulse{0%,100%{box-shadow:0 0 0 0 rgba(12,107,97,0)}50%{box-shadow:0 0 0 5px rgba(12,107,97,.09)}}
+.lineage-node.is-hit{animation:soft-pulse 2.8s ease-in-out infinite}
+@media (max-width:1120px){
+  .topnav{gap:0}
+  .topnav a{padding:9px 8px;font-size:.78rem}
+  .shell{grid-template-columns:170px minmax(0,1fr);gap:42px}
+}
+@media (max-width:980px){
+  .topnav{display:none}
+  .topbar-cta{margin-left:auto}
+  .shell{grid-template-columns:minmax(0,860px);justify-content:center;gap:0;padding-top:54px}
+  .toc{display:none}
+  .mobile-toc{display:block;margin:0 0 34px;border:1px solid var(--line);border-radius:13px;background:rgba(255,253,248,.72);overflow:hidden}
+  .mobile-toc summary{cursor:pointer;padding:12px 15px;font-family:var(--mono);font-size:.72rem;font-weight:600;letter-spacing:.05em;color:var(--ink-2);list-style-position:inside}
+  .mobile-toc summary::marker{color:var(--red)}
+  .mobile-toc ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;margin:0;padding:9px 15px 12px;border-top:1px solid var(--line-soft);list-style:none}
+  .mobile-toc a{display:block;padding:5px 0;color:var(--muted);font-size:.8rem;line-height:1.5;text-decoration:none}
+  .mobile-toc a:hover{color:var(--red-dark)}
+  .mobile-toc a.is-active{color:var(--red-dark);font-weight:600}
+  .route-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .route-card{min-height:168px}
+  .route-head{display:block;margin-bottom:22px}
+  .route-head p{margin-top:8px}
+  .hero-inner{grid-template-columns:minmax(0,1fr);gap:48px}
+  .hero-copy{max-width:720px}
+  .hero-art{max-width:620px;margin-left:auto;margin-right:auto;width:100%}
+  .lookup-grid,.new-stage{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:720px){
+  .container,.topbar-inner,.hero-inner,.shell{width:calc(100% - 36px)}
+  .topbar-inner{height:62px;gap:12px}
+  .brand-seal{width:32px;height:32px;font-size:17px}
+  .brand-text small{display:none}
+  .brand-text strong{font-size:.98rem}
+  .topbar-cta{padding:8px 12px;font-size:.73rem}
+  .hero-inner{padding-top:48px;padding-bottom:54px;gap:38px}
+  .hero h1{font-size:clamp(2.7rem,13vw,4.2rem);letter-spacing:-.04em;margin-bottom:22px}
+  .eyebrow{font-size:.62rem;letter-spacing:.12em;margin-bottom:18px}
+  .hero-lead{font-size:1.02rem}
+  .hero-sub{font-size:.86rem}
+  .hero-actions{margin-top:24px}
+  .btn{padding:11px 17px;font-size:.82rem}
+  .hero-art{padding:0 4px 20px 0}
+  .lookup-query{padding:15px 15px 10px;flex-wrap:wrap}
+  .lookup-query code{font-size:.86rem}
+  .lineage{padding:4px 14px 12px}
+  .lookup-result{margin:0 14px 16px;font-size:.63rem;padding:10px 12px}
+  .hero-stamp{display:none}
+  .route-inner{padding:42px 0 46px}
+  .route-head{display:block;margin-bottom:20px}
+  .route-head h2{font-size:clamp(1.5rem,6.2vw,1.72rem)}
+  .route-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .route-card{min-height:0;padding:16px 16px 15px;display:grid;grid-template-columns:1fr auto;column-gap:14px}
+  .route-card-top{grid-column:1/-1;margin-bottom:8px}
+  .route-card h3{margin-bottom:5px}
+  .route-card p{margin:0;grid-column:1/2}
+  .route-card .route-go{grid-column:2/3;grid-row:2/4;align-self:center;margin-top:0;white-space:nowrap}
+  .shell{padding-top:42px;padding-bottom:12px}
+  .chapter+.chapter{margin-top:58px;padding-top:54px}
+  .chapter-ghost{font-size:5.6rem;top:-30px;right:-2px}
+  .chapter-label{font-size:.62rem;letter-spacing:.1em}
+  .chapter h2{font-size:clamp(1.8rem,8.2vw,2.5rem);letter-spacing:-.03em}
+  .lead{font-size:.98rem}
+  .prose p{line-height:1.85}
+  .prose h3{font-size:1.3rem;margin-top:36px}
+  .two-col,.three-col,.pitfall-grid{grid-template-columns:minmax(0,1fr)}
+  .metaphor{grid-template-columns:34px minmax(0,1fr);gap:11px;padding:15px 15px 14px}
+  .metaphor-mark{width:32px;height:32px;font-size:.9rem}
+  .metaphor p{font-size:.88rem}
+  .callout{padding:15px 15px 14px}
+  .callout p{font-size:.88rem}
+  .codeblock{border-radius:12px}
+  .codeblock pre{padding:15px 15px 17px;font-size:.74rem;line-height:1.8}
+  .code-head{padding:8px 10px 8px 13px}
+  .identity{align-items:flex-start;flex-direction:column;gap:5px}
+  .identity code{font-size:.72rem}
+  .table-wrap{display:block;width:calc(100vw - 36px);margin-left:0;margin-right:0}
+  .chain-flow{padding-bottom:10px;margin-left:-4px;margin-right:-4px}
+  .flow-node{font-size:.7rem}
+  .lab{padding:16px 14px 15px;border-radius:16px;margin:24px 0 26px}
+  .lab-head{display:block;margin-bottom:15px}
+  .lab h3{font-size:1.15rem}
+  .lab-code-tag{display:inline-block;max-width:100%;margin-top:9px;white-space:normal;line-height:1.6;overflow-wrap:anywhere}
+  .case-tabs{margin-top:12px}
+  .lookup-grid,.new-stage{grid-template-columns:minmax(0,1fr);gap:16px}
+  .chain-arrow{height:22px}
+  .chain-node{padding:10px 11px 10px 39px}
+  .chain-index{left:11px;top:12px;width:18px;height:18px;font-size:.56rem}
+  .chain-name{font-size:.74rem}
+  .chain-own{font-size:.61rem}
+  .console-screen{font-size:.66rem;padding:12px 12px;min-height:140px}
+  .query-chip{font-size:.68rem;padding:5px 10px}
+  .new-controls{flex-wrap:wrap}
+  .new-caption h4{font-size:.95rem}
+  .new-caption p{font-size:.82rem}
+  .lab-btn{padding:6px 11px;font-size:.7rem}
+  .step-dots i{width:20px}
+  .relation-wrap{padding:4px 4px 4px;overflow:hidden}
+  .relation-svg{min-width:0;max-width:100%}
+  .relation-svg .svg-label{font-size:18px}
+  .relation-svg .svg-sub{font-size:13px}
+  .relation-svg .svg-edge-label{font-size:13px}
+  .relation-legend{font-size:.68rem;padding:2px 8px 10px;gap:6px 12px}
+  .lookup-flow{padding:14px;overflow-x:visible}
+  .flow-row{flex-direction:column;min-width:0;gap:7px}
+  .flow-sep{justify-content:center;height:16px}
+  .quiz-dashboard{grid-template-columns:minmax(0,1fr);gap:14px;padding:17px 16px 15px}
+  .quiz-score-wrap{justify-content:flex-start}
+  .quiz-score{font-size:2.3rem}
+  .quiz-dash-bottom{align-items:flex-start;flex-direction:column}
+  .quiz-card{padding:17px 15px 15px}
+  .quiz-q{font-size:.92rem}
+  .option{font-size:.82rem;padding:8px 10px}
+  .quiz-card .codeblock pre{font-size:.72rem}
+  .quiz-btn{padding:8px 14px;font-size:.74rem}
+  .quiz-card .codeblock{margin:11px 0 13px}
+  .footer-inner{padding:46px 0 38px}
+  .site-footer{margin-top:58px}
+  .to-top{right:14px;bottom:14px;width:38px;height:38px}
+}
+@media (max-width:420px){
+  .hero h1{font-size:clamp(2.42rem,12.8vw,3.2rem)}
+  .route-card{grid-template-columns:1fr}
+  .route-card p{grid-column:1/-1}
+  .route-card .route-go{grid-column:1/-1;grid-row:auto;margin-top:10px}
+  .lookup-card{box-shadow:8px 10px 0 -6px rgba(12,107,97,.075),var(--shadow-sm)}
+  .lab{padding-left:12px;padding-right:12px}
+  .found-pill{font-size:.58rem}
+  .lookup-query{gap:8px}
+  .topnav a{padding:8px 7px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+/* ============================================================
+   12. Print
+   ============================================================ */
+@media print{
+  html{scroll-padding-top:0}
+  body{background:#fff;color:#111;font-size:11pt}
+  .scroll-progress,.topbar,.toc,.mobile-toc,.to-top,.site-footer,.hero-art,.hero-actions,.route,.lab,.quiz-dashboard .quiz-reset,.copy-btn,.quiz-footnote,.noscript-note{display:none!important}
+  .hero{border:0}
+  .hero-inner{display:block;width:100%;padding:0 0 18pt}
+  .hero::before,.hero::after{display:none}
+  .hero h1{font-size:3.2rem}
+  .shell{display:block;width:100%;padding:18pt 0 0}
+  .chapter+.chapter{margin-top:28pt;padding-top:24pt}
+  .chapter-ghost{display:none}
+  .chapter h2{font-size:1.9rem}
+  .prose p,.lead{max-width:none;line-height:1.65}
+  .codeblock,.code-head{background:#f6f3ec!important;color:#111!important;border-color:#bbb!important;box-shadow:none}
+  .codeblock pre{padding:10pt 12pt;overflow:visible}
+  .codeblock code{white-space:pre-wrap;word-break:break-word;min-width:0}
+  .codeblock span{color:#111!important;font-style:normal!important}
+  .callout,.metaphor,.pitfall,.quiz-card,.quiz-summary,.lookup-flow,.relation-wrap,.mini-card{break-inside:avoid;background:#fff!important}
+  .quiz-card.is-correct,.quiz-card.is-wrong{box-shadow:none}
+  .quiz-textarea{display:none}
+  .flow-row{min-width:0}
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+<div class="scroll-progress" aria-hidden="true"><span id="scrollBar"></span></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" aria-label="回到页面顶部">
+      <span class="brand-seal" aria-hidden="true">谱</span>
+      <span class="brand-text"><strong>寻根</strong><small>JavaScript · Prototype Chain</small></span>
+    </a>
+    <nav class="topnav" aria-label="章节快捷导航">
+      <a href="#lookup">读取</a>
+      <a href="#constructor">构造器</a>
+      <a href="#new">new</a>
+      <a href="#inheritance">继承</a>
+      <a href="#engine">原理</a>
+      <a href="#pitfalls">陷阱</a>
+      <a href="#cheatsheet">速查</a>
+    </nav>
+    <a class="topbar-cta" href="#quiz">去做题 <span aria-hidden="true">→</span></a>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="eyebrow">JavaScript · 基础回顾 01</p>
+      <h1>有事问<span class="ink-mark">祖先</span>，<br>直到问无可问。</h1>
+      <p class="hero-lead">对象自己不背的答案，会沿着一条看不见的“族谱”向上找。这条路，就是<strong>原型链</strong>。</p>
+      <p class="hero-sub">从一次属性读取出发，拆开 <code>prototype</code>、<code>[[Prototype]]</code>、<code>new</code>、<code>instanceof</code> 和 <code>class extends</code>，最后走到规范算法与引擎缓存。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#lookup">从头开始读 <span aria-hidden="true">↓</span></a>
+        <a class="btn btn-ghost" href="#quiz">直接去做题</a>
+      </div>
+      <ul class="hero-meta">
+        <li>8 节内容</li>
+        <li>约 40 分钟</li>
+        <li>10 道练习</li>
+      </ul>
+    </div>
+    <div class="hero-art" role="img" aria-label="属性查找示意：person 沿原型链向上查找，在 Object.prototype 上找到 toString，再往上是 null。">
+      <div class="lookup-card" aria-hidden="true">
+        <div class="lookup-card-top">
+          <span>属性查找 · 现场</span>
+          <span class="window-dots"><i></i><i></i><i></i></span>
+        </div>
+        <div class="lookup-query">
+          <code>person.toString</code>
+          <span class="found-pill">命中</span>
+        </div>
+        <div class="lineage">
+          <div class="lineage-node is-scanned">
+            <span class="lineage-dot"></span>
+            <span class="lineage-text"><span class="lineage-name">person</span><span class="lineage-own">自有：name</span></span>
+            <span class="lineage-state">查过</span>
+          </div>
+          <div class="lineage-link"><span>[[Prototype]]</span></div>
+          <div class="lineage-node is-scanned">
+            <span class="lineage-dot"></span>
+            <span class="lineage-text"><span class="lineage-name">Person.prototype</span><span class="lineage-own">自有：sayHi</span></span>
+            <span class="lineage-state">查过</span>
+          </div>
+          <div class="lineage-link"><span>[[Prototype]]</span></div>
+          <div class="lineage-node is-hit">
+            <span class="lineage-dot"></span>
+            <span class="lineage-text"><span class="lineage-name">Object.prototype</span><span class="lineage-own">自有：toString / valueOf / constructor</span></span>
+            <span class="lineage-state">命中</span>
+          </div>
+          <div class="lineage-link"><span>[[Prototype]]</span></div>
+          <div class="lineage-node is-end">
+            <span class="lineage-dot"></span>
+            <span class="lineage-text"><span class="lineage-name">null</span></span>
+            <span class="lineage-state">终止</span>
+          </div>
+        </div>
+        <div class="lookup-result">在 Object.prototype 上找到，停止查找；上面的 null 不再访问。</div>
+      </div>
+      <div class="hero-stamp" aria-hidden="true">问<br>到<br>底</div>
+    </div>
+  </div>
+</section>
+
+<section class="route" aria-labelledby="route-title">
+  <div class="route-inner container">
+    <div class="route-head">
+      <div>
+        <p class="route-kicker">学习路线</p>
+        <h2 id="route-title">先看全貌：<span class="nowrap">从“会用”到“会解释”</span></h2>
+      </div>
+      <p>四层台阶，由浅入深。前两层建立直觉，第三层开始动手接线，第四层走到规范与引擎。</p>
+    </div>
+    <div class="route-grid">
+      <a class="route-card" href="#lookup">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 01 · 基础</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
+        </div>
+        <h3>对象与委托</h3>
+        <p>从一次属性读取开始，理解“自己没有，就向上找”。</p>
+        <span class="route-go">从读取出发</span>
+      </a>
+      <a class="route-card" href="#constructor">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 02 · 核心</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        </div>
+        <h3>构造器、new 与 instanceof</h3>
+        <p>把 <code>prototype</code>、<code>[[Prototype]]</code>、<code>__proto__</code> 放回同一张关系图。</p>
+        <span class="route-go">接上三条线</span>
+      </a>
+      <a class="route-card" href="#inheritance">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 03 · 应用</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+        </div>
+        <h3>把继承接起来</h3>
+        <p>用 ES5 和 class extends 亲手接上两条原型链。</p>
+        <span class="route-go">动手搭一次</span>
+      </a>
+      <a class="route-card route-card--deep" href="#engine">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 04 · 底层</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>
+        </div>
+        <h3>规范与引擎</h3>
+        <p>沿着查找算法与 V8 优化，解释“为什么快、什么时候不快”。</p>
+        <span class="route-go">再往下看一层</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<div class="shell">
+  <aside class="toc" aria-label="本页目录">
+    <p class="toc-title">本页目录</p>
+    <ol>
+      <li><a href="#lookup"><span class="idx">01</span>对象与委托</a></li>
+      <li><a href="#constructor"><span class="idx">02</span>构造器与三个原型</a></li>
+      <li><a href="#new"><span class="idx">03</span>new 与 instanceof</a></li>
+      <li><a href="#inheritance"><span class="idx">04</span>继承：接上两条链</a></li>
+      <li><a href="#engine"><span class="idx">05</span>规范与引擎</a></li>
+      <li><a href="#pitfalls"><span class="idx">06</span>六个经典陷阱</a></li>
+      <li><a href="#cheatsheet"><span class="idx">07</span>复习速查表</a></li>
+      <li><a href="#quiz"><span class="idx">08</span>课后习题</a></li>
+    </ol>
+    <div class="toc-tip">
+      <strong>怎么读最有效</strong>
+      先顺着 01–03 建立直觉，动手玩两次演示；再跳到 08 自测，卡住的地方回到对应章节。
+    </div>
+  </aside>
+  <article class="content">
+    <details class="mobile-toc">
+      <summary>本页目录 · 8 节</summary>
+      <ol>
+        <li><a href="#lookup">01 对象与委托</a></li>
+        <li><a href="#constructor">02 构造器与三个原型</a></li>
+        <li><a href="#new">03 new 与 instanceof</a></li>
+        <li><a href="#inheritance">04 继承：接上两条链</a></li>
+        <li><a href="#engine">05 规范与引擎</a></li>
+        <li><a href="#pitfalls">06 六个经典陷阱</a></li>
+        <li><a href="#cheatsheet">07 复习速查表</a></li>
+        <li><a href="#quiz">08 课后习题</a></li>
+      </ol>
+    </details>
+    <section class="chapter" id="lookup" aria-labelledby="lookup-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 01 <span>对象与委托</span></div>
+        <span class="chapter-ghost" aria-hidden="true">01</span>
+        <h2 id="lookup-title">一次读取，先问自己</h2>
+        <p class="lead">你写下 <code>user.toString()</code> 的时候，<code>user</code> 里并没有 <code>toString</code>。代码却能运行。答案不在 <code>user</code> 身上，而在对象之间那条默认存在的“向上问”通道里。</p>
+      </header>
+      <div class="prose">
+        <p>先看一段最普通的代码：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">first-lookup.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const user = { name: "小明" };
+
+user.toString();                 // "[object Object]"
+user.hasOwnProperty("name");     // true：name 确实是自己的
+user.hasOwnProperty("toString"); // false：toString 不是自己的
+user.constructor === Object;     // true</code></pre>
+        </div>
+
+        <p><code>user</code> 只声明了一个自有属性 <code>name</code>，却还能读取 <code>toString</code>、<code>hasOwnProperty</code>、<code>valueOf</code>，甚至 <code>constructor</code>。这些能力不是凭空生成的，也不是引擎在创建对象时逐条抄进去的。它们来自另一条路：<strong>对象之间的原型委托</strong>。</p>
+
+        <div class="metaphor">
+          <span class="metaphor-mark" aria-hidden="true">喻</span>
+          <div>
+            <span class="metaphor-label">打个比方 · 传家菜谱</span>
+            <p>把原型链想成一本<strong>传家菜谱</strong>：每个人自己有一页笔记，写着自己会的菜；想找“佛跳墙”，自己这页没有，就翻上一辈的那一页；上一辈也没有，再往上翻；一直翻到族谱尽头 <code>null</code>，就是真的没有。</p>
+            <p>关键在：菜谱不是抄一份塞进每个人抽屉，而是大家顺着“上一辈是谁”这条线去翻。所以，祖先新写了一道菜，没另起炉灶的后代立刻也能做；某个后代自己写了同名的一页，就遮住了祖先的版本。</p>
+          </div>
+        </div>
+
+        <div class="thesis">
+          <p>属性不是被复制下来的，而是沿着指针<em>被找到</em>的。</p>
+        </div>
+
+        <h3>不是拷贝，而是实时委托</h3>
+        <p>用一个真实的例子感受“实时”两个字：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">delegation.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const familyRecipe = { soup: "番茄汤" };
+const child = Object.create(familyRecipe); // 把 child 的原型指向 familyRecipe
+
+child.soup;                     // "番茄汤"：自己没有，沿链找到
+familyRecipe.soup = "蘑菇汤";
+child.soup;                     // "蘑菇汤"：不是拷贝，祖先改了，后代也能看到
+child.soup = "自己的汤";         // 写：在自己的名下新建同名属性
+child.soup;                     // "自己的汤"
+familyRecipe.soup;              // "蘑菇汤"：祖先没有被改
+
+Object.getPrototypeOf(child) === familyRecipe; // true</code></pre>
+        </div>
+
+        <p><code>Object.create(familyRecipe)</code> 创建了一个新对象，并把它的内部槽 <code>[[Prototype]]</code> 直接指向 <code>familyRecipe</code>。这个内部槽可以暂理解为对象身上的一根“认亲指针”。读取 <code>child.soup</code> 时，引擎先看 <code>child</code> 自己；没有，就顺着这根指针去问 <code>familyRecipe</code>。</p>
+
+        <p>注意 <code>child.soup = "自己的汤"</code> 这一行。它<strong>没有</strong>修改祖先的菜谱，而是在 <code>child</code> 自己名下新建了一个同名的 <code>soup</code>。从此以后，<code>child.soup</code> 直接在最近的一层命中，祖先那一页被“遮住”了。这种现象叫<strong>属性遮蔽（shadowing）</strong>。</p>
+
+        <div class="callout callout--key">
+          <p class="callout-label">先记住这两句</p>
+          <p><strong>读：</strong>自己没有，就沿 <code>[[Prototype]]</code> 往上找。<br><strong>写：</strong>通常是在自己身上新建或改写属性，而不是改祖先。<br><span class="small-note">“通常”两个字有原因：继承的 setter、只读属性等特例会改变赋值行为，第 05 节会拆开讲。</span></p>
+        </div>
+
+        <h3>链从哪里开始，到哪里结束？</h3>
+        <p>把刚才的关系画出来，它是一条单向的链：</p>
+
+        <div class="chain-flow" role="img" aria-label="child 的原型是 familyRecipe，familyRecipe 的原型是 Object.prototype，Object.prototype 的原型是 null。">
+          <span class="flow-node flow-node--gold">child<small>自有：soup</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">familyRecipe<small>自有：soup</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype<small>自有：toString 等</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--muted">null</span>
+        </div>
+
+        <p>查找从对象自己开始，沿 <code>[[Prototype]]</code> 一层层往上；当某一层的 <code>[[Prototype]]</code> 是 <code>null</code> 时，链终止。如果走到 <code>null</code> 仍没找到，读取结果就是 <code>undefined</code>。注意：<code>Object.prototype</code> 本身是一个对象，它的“上一级”才是 <code>null</code>，不要把两者混为一谈。</p>
+        <p>用 <code>Object.getPrototypeOf(obj)</code> 可以读到这根指针；<code>Object.setPrototypeOf(obj, proto)</code> 可以改写它。绝大多数普通对象的链最终会经过 <code>Object.prototype</code>，再指向 <code>null</code>；但用 <code>Object.create(null)</code> 创建的对象一开始就“无父无母”，它的原型直接就是 <code>null</code>。</p>
+
+        <div class="lab lookup-lab" id="lookupLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 01</p>
+              <h3>属性查找模拟器</h3>
+              <p class="lab-sub">点一个属性，观察查找从第 0 层开始，在哪一层命中，或者一路走到 <code>null</code>。</p>
+            </div>
+            <span class="lab-code-tag">person → personProto → Object.prototype → null</span>
+          </div>
+          <div class="lookup-grid">
+            <div class="chain-stack" id="lookupChain">
+              <div class="chain-node" data-layer="0">
+                <span class="chain-index">0</span>
+                <span class="chain-name">person</span>
+                <div class="chain-own">自有：<b>name</b> = "小明"</div>
+              </div>
+              <div class="chain-arrow"><span>[[Prototype]]</span></div>
+              <div class="chain-node" data-layer="1">
+                <span class="chain-index">1</span>
+                <span class="chain-name">personProto</span>
+                <div class="chain-own">自有：<b>greet</b> = function</div>
+              </div>
+              <div class="chain-arrow"><span>[[Prototype]]</span></div>
+              <div class="chain-node" data-layer="2">
+                <span class="chain-index">2</span>
+                <span class="chain-name">Object.prototype</span>
+                <div class="chain-own">自有：<b>toString</b>、<b>valueOf</b>、<b>hasOwnProperty</b>、<b>constructor</b>…</div>
+              </div>
+              <div class="chain-arrow"><span>[[Prototype]]</span></div>
+              <div class="chain-node chain-node--null" data-layer="3">
+                <span class="chain-index">3</span>
+                <span class="chain-name">null</span>
+                <div class="chain-own">没有属性，查找终止</div>
+              </div>
+            </div>
+            <div class="lookup-console">
+              <p class="console-label">选择要读取的属性</p>
+              <div class="query-chips" role="group" aria-label="选择要查找的属性">
+                <button class="query-chip" type="button" data-query="name">.name</button>
+                <button class="query-chip" type="button" data-query="greet">.greet</button>
+                <button class="query-chip" type="button" data-query="toString">.toString</button>
+                <button class="query-chip" type="button" data-query="constructor">.constructor</button>
+                <button class="query-chip" type="button" data-query="age">.age</button>
+              </div>
+              <div class="console-screen" id="lookupScreen" aria-live="polite">
+                <span class="console-line console-line--hint">&gt; 选择上面的属性，开始一次查找…</span>
+              </div>
+              <div class="lookup-result-panel" id="lookupResult" hidden></div>
+              <p class="lookup-hint">提示：<code>.name</code> 在第 0 层就命中；<code>.greet</code> 在第 1 层；<code>.toString</code> 和 <code>.constructor</code> 要继续往上；<code>.age</code> 会走完整条链，最后得到 <code>undefined</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <h3>顺带分清：自有、继承与 <code>in</code></h3>
+        <p>“能不能读到”和“是不是自己的”是两件事。下面几种检查经常被混用：</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>检查方式</th><th>会查原型链吗</th><th>例子</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Object.hasOwn(obj, "key")</code></td><td>不会，只看自有属性</td><td><code>Object.hasOwn({}, "toString") // false</code></td></tr>
+              <tr><td><code>"key" in obj</code></td><td>会，整条链都找</td><td><code>"toString" in {} // true</code></td></tr>
+              <tr><td><code>for...in</code></td><td>会，枚举可枚举的继承属性</td><td>可能枚举到原型上的属性</td></tr>
+              <tr><td><code>Object.keys(obj)</code></td><td>不会，只列自有可枚举属性</td><td>不包含 <code>toString</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>记住这个分工：<strong>读取用链，判断归属用 <code>Object.hasOwn</code></strong>。不要总是写 <code>obj.hasOwnProperty("key")</code>：它本身可能被同名属性遮住；如果对象来自 <code>Object.create(null)</code>，它甚至没有这个方法。第 06 节会再见到这个坑。</p>
+      </div>
+    </section>
+    <section class="chapter" id="constructor" aria-labelledby="constructor-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 02 <span>构造函数与三个“原型”</span></div>
+        <span class="chapter-ghost" aria-hidden="true">02</span>
+        <h2 id="constructor-title">三个名字，三样东西</h2>
+        <p class="lead"><code>prototype</code>、<code>[[Prototype]]</code>、<code>__proto__</code> 看起来都像“原型”，其实站在不同位置：一个属于函数，一个是内部槽，一个是挂在 <code>Object.prototype</code> 上的访问器。把它们分清，后面的 <code>new</code> 和继承才不会再打架。</p>
+      </header>
+      <div class="prose">
+        <p>先建立最常用的场景：一个构造函数，加上它的公共方法。</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">constructor-basic.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function Person(name) {
+  this.name = name;
+}
+
+Person.prototype.sayHi = function () {
+  return "Hi, " + this.name;
+};
+
+const p = new Person("小明");
+
+p.sayHi();                                   // "Hi, 小明"
+Object.getPrototypeOf(p) === Person.prototype; // true
+p.constructor === Person;                    // true
+Object.hasOwn(p, "constructor");             // false：constructor 是继承来的</code></pre>
+        </div>
+
+        <p><code>Person</code> 是构造函数；<code>Person.prototype</code> 是它默认自带的一个普通对象；<code>new Person("小明")</code> 创建出的实例 <code>p</code>，其内部指针指向 <code>Person.prototype</code>。于是 <code>p.sayHi()</code> 虽然不在 <code>p</code> 自己身上，却能沿着指针找到。</p>
+
+        <h3>三样东西，各管一件事</h3>
+
+        <div class="three-col">
+          <div class="mini-card">
+            <span class="k">函数的属性</span>
+            <h4><code>Person.prototype</code></h4>
+            <p>挂在函数身上的一个普通属性，指向“给将来由它创建的实例准备的公共仓库”。它和函数自己的原型不是一回事。</p>
+          </div>
+          <div class="mini-card">
+            <span class="k">对象的内部槽</span>
+            <h4><code>[[Prototype]]</code></h4>
+            <p>对象内部一块<strong>隐藏的存储位</strong>，保存“父对象是谁”。它不在属性表里，不能直接枚举或覆盖。</p>
+          </div>
+          <div class="mini-card">
+            <span class="k">继承来的访问器</span>
+            <h4><code>__proto__</code></h4>
+            <p><code>Object.prototype</code> 上的 getter/setter，读写的是上面那个内部槽。它靠继承获得，也可能被同名属性遮住。</p>
+          </div>
+        </div>
+
+        <p>最容易混的是这一组：</p>
+
+        <ul class="identity-list">
+          <li class="identity"><code>Person.prototype.constructor === Person</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>Object.getPrototypeOf(p) === Person.prototype</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>p.__proto__ === Person.prototype</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>Object.getPrototypeOf(Person) === Person.prototype</code><span class="identity-val is-false">false</span></li>
+          <li class="identity"><code>Object.getPrototypeOf(Person) === Function.prototype</code><span class="identity-val">true</span></li>
+        </ul>
+
+        <p>最后两条尤其重要：<strong><code>Person</code> 自己也是一个对象</strong>，而它是一个函数，所以它的 <code>[[Prototype]]</code> 指向 <code>Function.prototype</code>，并不是它自己为实例准备的 <code>Person.prototype</code>。函数也是对象，因此函数也有自己的原型链。</p>
+
+        <h3 id="internal-slot">内部槽到底是什么？</h3>
+        <p>“内部槽（internal slot）”是 ECMAScript 规范里的叫法：它指对象内部的一块<strong>具名存储位</strong>，用来保存对象的内部状态。它和普通“属性”不是一回事：它不在对象的属性表里，没有属性名、描述符，也不会出现在 <code>Object.keys</code>、<code>for...in</code> 或 <code>Object.hasOwn</code> 的结果中。规范用双方括号标记它：每个普通对象都有 <code>[[Prototype]]</code>；Promise 实例有 <code>[[PromiseState]]</code>、<code>[[PromiseResult]]</code>；Map 实例有 <code>[[MapData]]</code>；包装对象有对应的 <code>[[NumberData]]</code> 等。</p>
+        <p>暂时把它想成对象内部一只<strong>不贴标签的抽屉</strong>：引擎知道它在哪里、里面装着什么，但 JavaScript 代码不能把它当成普通属性来读取、枚举、赋值或遮蔽。你也不能写 <code>obj.[[Prototype]]</code>——这不是合法语法；写 <code>obj["[[Prototype]]"]</code> 也只是在找一个碰巧叫这个名字的普通属性。<code>[[Prototype]]</code> 这只抽屉里装的是“父对象”；规范通过内部方法 <code>[[GetPrototypeOf]]</code> / <code>[[SetPrototypeOf]]</code> 读写它，<code>Object.getPrototypeOf()</code> / <code>Object.setPrototypeOf()</code> 是开放给我们的入口。</p>
+        <p>而 <code>__proto__</code> 是一扇<strong>真实的属性门</strong>：它的真身是 <code>Object.prototype</code> 上的一个访问器属性（getter/setter），getter 去读 <code>[[Prototype]]</code>，setter 去改 <code>[[Prototype]]</code>。普通对象只是从 <code>Object.prototype</code> 继承到了这扇门。所以，<code>[[Prototype]]</code> 是机制本身，<code>__proto__</code> 是访问机制的入口。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>对比项</th><th><code>[[Prototype]]</code></th><th><code>__proto__</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>身份</td><td>规范定义的<strong>内部槽</strong>，用来保存内部状态</td><td><code>Object.prototype</code> 上的<strong>访问器属性</strong>（有 get 和 set）</td></tr>
+              <tr><td>在哪里</td><td>每个普通对象内部，不在属性表里</td><td>定义在 <code>Object.prototype</code> 上，靠继承获得</td></tr>
+              <tr><td>怎么访问</td><td>不能直接访问；通过 <code>Object.getPrototypeOf()</code> / <code>Object.setPrototypeOf()</code> 等 API</td><td>直接写 <code>obj.__proto__</code></td></tr>
+              <tr><td>能不能被同名属性遮住</td><td>它不是属性，不存在“被属性遮蔽”</td><td>能；对象可以拥有一个同名的自有属性</td></tr>
+              <tr><td>没有继承 <code>Object.prototype</code> 时</td><td>槽仍然存在，值可以是 <code>null</code></td><td>访问器不存在，读取得到 <code>undefined</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>用代码验证一下，这两者什么时候看起来一样、什么时候会分道扬镳：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">internal-slot.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const p = { name: "小明" };
+
+p.__proto__ === Object.getPrototypeOf(p); // true：前者的 getter 读的就是后者
+Object.hasOwn(p, "__proto__");            // false：访问器是继承来的，不是 p 自己的
+
+const desc = Object.getOwnPropertyDescriptor(Object.prototype, "__proto__");
+typeof desc.get; // "function"
+typeof desc.set; // "function"
+
+// 创建一个名为 "__proto__" 的普通自有属性，它会遮住继承来的访问器
+const tricky = { ["__proto__"]: 42 };
+tricky.__proto__;                    // 42：读到的是自有属性
+Object.getPrototypeOf(tricky) === Object.prototype; // true：真正的原型槽没变
+
+const bare = Object.create(null);
+bare.__proto__;              // undefined：没有继承到访问器
+Object.getPrototypeOf(bare); // null：[[Prototype]] 槽的值为 null
+
+// 手动调用同一个 getter / setter，观察 this 是谁
+const target = {};
+desc.get.call(target) === Object.prototype; // true：this 是 target
+desc.set.call(target, null);                // 调用 setter，改的是 target 的原型
+Object.getPrototypeOf(target);              // null
+Object.hasOwn(target, "__proto__");         // false：没有生成同名自有属性</code></pre>
+        </div>
+
+        <p>把这段机制展开成“一次读取、一次赋值”的步骤：</p>
+        <ol>
+          <li><strong>读取 <code>obj.__proto__</code>：</strong>先看 <code>obj</code> 自己有没有名为 <code>__proto__</code> 的属性；没有，就沿 <code>[[Prototype]]</code> 找到 <code>Object.prototype</code> 上的访问器。引擎调用 getter，并把 <code>this</code> 设为 <code>obj</code>；getter 返回 <code>obj.[[Prototype]]</code>。</li>
+          <li><strong>赋值 <code>obj.__proto__ = parent</code>：</strong>同样先找到这个继承来的访问器，调用 setter，<code>this</code> 是 <code>obj</code>，参数是 <code>parent</code>；setter 再去执行 <code>obj.[[SetPrototypeOf]](parent)</code>。改的是内部槽，通常不会给 <code>obj</code> 新建一个名为 <code>__proto__</code> 的自有属性。</li>
+        </ol>
+        <p>所以更准确的说法是：<code>__proto__</code> 这个访问器属性定义在 <code>Object.prototype</code> 上，普通对象通过继承得到这个入口。读取或赋值时，访问器函数确实会被调用，但函数里的 <code>this</code> 是<strong>你正在操作的那个对象</strong>，不是 <code>Object.prototype</code>。这正是为什么同一个 getter 对 <code>obj</code> 返回它的父对象，而对 <code>Object.prototype</code> 自己则返回 <code>null</code>。如果对象自己已经有同名属性，或原型链里根本没有 <code>Object.prototype</code>，就不会走到这个访问器。</p>
+
+        <div class="metaphor">
+          <span class="metaphor-mark" aria-hidden="true">喻</span>
+          <div>
+            <span class="metaphor-label">打个比方 · 技能箱与铭牌</span>
+            <p>把函数想成一位“族长”，<code>prototype</code> 就是族长替后代准备的<strong>公共技能箱</strong>；实例的 <code>[[Prototype]]</code> 则是孩子身上的<strong>认亲指针</strong>，指向那只技能箱。技能箱上挂着一块 <code>constructor</code> 铭牌，默认写着“这只箱子归哪位族长管”。</p>
+            <p>至于族长本人，他不是自己的孩子，也不会把认亲指针指向自己的技能箱；所有普通函数的认亲指针都指向更大的 <code>Function.prototype</code>。三个东西，各归各位。</p>
+          </div>
+        </div>
+
+        <div class="relation-wrap">
+          <svg class="relation-svg" viewBox="24 18 428 364" role="img" aria-labelledby="rel-title rel-desc">
+            <title id="rel-title">Person、Person.prototype 与实例 p 的关系</title>
+            <desc id="rel-desc">Person 的 prototype 属性指向 Person.prototype；实例 p 的内部原型指向 Person.prototype；Person.prototype 的 constructor 属性回指 Person。</desc>
+            <defs>
+              <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0c6b61"/></marker>
+              <marker id="arrow-red" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#c64b34"/></marker>
+            </defs>
+            <rect class="svg-node svg-node--fn" x="235" y="28" width="210" height="64" rx="13"/>
+            <text class="svg-label svg-label--light" x="340" y="56" text-anchor="middle">Person</text>
+            <text class="svg-sub svg-sub--light" x="340" y="75" text-anchor="middle">构造函数</text>
+
+            <rect class="svg-node svg-node--proto" x="235" y="166" width="210" height="64" rx="13"/>
+            <text class="svg-label" x="340" y="194" text-anchor="middle">Person.prototype</text>
+            <text class="svg-sub" x="340" y="213" text-anchor="middle">原型对象 · 公共技能箱</text>
+
+            <rect class="svg-node" x="235" y="304" width="210" height="64" rx="13"/>
+            <text class="svg-label" x="340" y="332" text-anchor="middle">p</text>
+            <text class="svg-sub" x="340" y="351" text-anchor="middle">实例</text>
+
+            <path class="svg-arrow" d="M340 96 L340 162"/>
+            <path class="svg-arrow" d="M340 300 L340 234"/>
+            <path class="svg-arrow--dashed" d="M235 198 C145 198 145 60 231 60"/>
+
+            <text class="svg-edge-label" x="354" y="133">prototype</text>
+            <text class="svg-edge-label" x="354" y="272">[[Prototype]]</text>
+            <text class="svg-edge-label svg-edge-label--red" x="130" y="133" text-anchor="end">constructor</text>
+          </svg>
+          <div class="relation-legend">
+            <span><i class="legend-line"></i>实例查找时走的链</span>
+            <span><i class="legend-line legend-line--dashed"></i>constructor 的回指关系</span>
+          </div>
+        </div>
+
+        <h3><code>constructor</code> 只是原型上的一个属性</h3>
+        <p>函数在创建时，引擎会为它生成一个默认的 <code>prototype</code> 对象，并在这个对象上放一个 <code>constructor</code> 属性指回函数。这是一个<strong>约定</strong>，不是不可更改的魔法：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">constructor-is-a-property.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>Person.prototype.constructor === Person;          // true：默认约定
+Object.hasOwn(p, "constructor");                 // false：p 自己没有
+Object.getPrototypeOf(p).constructor === Person; // true：从原型上继承来的
+
+// constructor 只是一个普通可写属性，可以被覆盖、被替换
+const desc = Object.getOwnPropertyDescriptor(Person.prototype, "constructor");
+desc.writable; // true</code></pre>
+        </div>
+
+        <p>因为 <code>p.constructor</code> 是从原型上继承来的，所以“把 <code>Person.prototype</code> 整个换掉”会让新实例的 <code>constructor</code> 不再指向 <code>Person</code>；而“把 <code>constructor</code> 改写”也不会改变对象的真实类型。用 <code>instanceof</code> 或 <code>Object.getPrototypeOf</code> 判断关系，比盯着 <code>constructor</code> 可靠得多。</p>
+
+        <h3>为什么两个实例能共用方法？</h3>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">shared-method.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const a = new Person("小明");
+const b = new Person("小红");
+
+a.sayHi === b.sayHi;       // true：同一个函数对象
+Object.hasOwn(a, "sayHi"); // false：sayHi 在原型上，不在 a 上
+
+// 每个实例只持有自己的初始化数据
+Object.hasOwn(a, "name");  // true
+Object.hasOwn(b, "name");  // true</code></pre>
+        </div>
+
+        <p><code>name</code> 是每个实例各自的数据，放在实例上；<code>sayHi</code> 是大家共用的行为，放在 <code>Person.prototype</code> 上。这正是构造函数与原型配合的基本分工：<strong>实例字段进构造函数，共享方法上原型</strong>。也正因为方法在原型上，任何一个实例都可以通过“自己定义一个同名方法”来遮蔽它，而不影响其他实例。</p>
+
+        <div class="callout callout--key">
+          <p class="callout-label">一句话分清楚</p>
+          <p><code>prototype</code> 是函数给实例准备的<strong>公共仓库</strong>；<code>[[Prototype]]</code> 是对象之间的<strong>认亲链接</strong>；<code>__proto__</code> 只是访问后者的一个<strong>访问器</strong>。看见 <code>Person.__proto__</code> 和 <code>Person.prototype</code> 时，先问：现在站在函数身上，还是站在实例身上？</p>
+        </div>
+
+        <h3 id="arrow-prototype">为什么箭头函数没有 <code>prototype</code>？</h3>
+        <p>先给结论：<code>prototype</code> 不是“只要是个函数就自动附带”的标签，而是引擎在创建<strong>可以拿来当构造器的普通函数</strong>时，为 <code>new</code> 准备的一份“备用零件”。箭头函数在语言设计上就不是构造器，自然没有这份零件。</p>
+        <p>把“函数”拆成内部能力会更清楚：普通函数对象通常同时拥有 <code>[[Call]]</code>（可调用）和 <code>[[Construct]]</code>（可被 <code>new</code> 调用）；箭头函数只有 <code>[[Call]]</code>。创建一个普通函数时，规范会执行类似 <code>MakeConstructor</code> 的步骤：生成一个对象，把它挂到函数的 <code>prototype</code> 属性上，并在这个对象上放一个指回函数的 <code>constructor</code>。创建箭头函数时不会走这套步骤，所以它没有自有的 <code>prototype</code>，<code>new arrow()</code> 也会因为找不到 <code>[[Construct]]</code> 而抛 <code>TypeError</code>。</p>
+        <p>语言这样设计，是因为箭头函数的定位就是简短回调和词法 <code>this</code>：它没有自己的 <code>this</code>、<code>arguments</code>、<code>new.target</code>，<code>this</code> 在定义时就绑定为外层作用域的值。让它可以被 <code>new</code> 重新绑定 <code>this</code>，反而和这个定位冲突。所以“不能构造、不提供 prototype”是一套连贯的设计。</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">arrow-prototype.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function normal() {}
+const arrow = () => {};
+
+Object.hasOwn(normal, "prototype"); // true
+normal.prototype.constructor === normal; // true
+Object.getOwnPropertyDescriptor(normal, "prototype");
+// { writable: true, enumerable: false, configurable: false }
+
+typeof arrow; // "function"：可调用，但不能构造
+arrow.prototype; // undefined
+Object.hasOwn(arrow, "prototype"); // false
+Object.getPrototypeOf(arrow) === Function.prototype; // true
+new arrow(); // TypeError：arrow is not a constructor</code></pre>
+        </div>
+
+        <p>最后别把两件事混在一起：<code>arrow.prototype</code> 不存在，<strong>不代表箭头函数没有原型链</strong>。箭头函数自己也是对象，它的 <code>[[Prototype]]</code> 同样是 <code>Function.prototype</code>，所以它仍然能使用继承来的 <code>call</code>、<code>apply</code>、<code>bind</code>。</p>
+
+        <div class="callout callout--deep">
+          <p class="callout-label">别把规律记成“看关键字”</p>
+          <p>更准确地说，这是<strong>函数种类</strong>的差别，不是“写了 <code>function</code> 关键字就有”。普通 function 声明/表达式和 class 有自有 <code>prototype</code>；箭头函数、对象方法简写、类方法、<code>async function</code> 没有；<code>function*</code> 生成器函数有 <code>prototype</code>，但那是给生成器对象用的，它不能被 <code>new</code>；<code>bind</code> 返回的函数可能仍然能被 <code>new</code>，但通常没有自己的 <code>prototype</code>。判断时直接看具体函数对象，不要只看语法里有没有 <code>function</code>。</p>
+        </div>
+
+        <div class="callout callout--key">
+          <p class="callout-label">把两个问题连起来</p>
+          <p><code>[[Prototype]]</code>（内部槽）决定“我找不到属性时问谁”；<code>fn.prototype</code>（普通属性）决定“用我 new 出来的实例默认问谁”。箭头函数没有后者，但作为对象，它仍然有前者。</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="new" aria-labelledby="new-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 03 <span>创建与判断</span></div>
+        <span class="chapter-ghost" aria-hidden="true">03</span>
+        <h2 id="new-title">先造一个孩子，再核对族谱</h2>
+        <p class="lead"><code>new</code> 不是魔法，而是一套固定动作；<code>instanceof</code> 也不是读取 <code>constructor</code>，而是拿“构造函数的 <code>prototype</code>”去对象的族谱里逐层对照。</p>
+      </header>
+      <div class="prose">
+        <p>把上一节的构造函数放进 <code>new</code> 里，看看引擎到底做了哪些事：</p>
+
+        <div class="lab new-lab" id="newLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 02</p>
+              <h3><code>new</code> 操作拆解</h3>
+              <p class="lab-sub">切换三种返回方式，一步一步看新对象如何被创建、接链、初始化，以及最终的返回值由谁决定。</p>
+            </div>
+            <div class="case-tabs" role="group" aria-label="选择构造函数的返回方式">
+              <button class="case-tab is-active" type="button" data-case="normal" aria-pressed="true">普通返回</button>
+              <button class="case-tab" type="button" data-case="override" aria-pressed="false">返回对象</button>
+              <button class="case-tab" type="button" data-case="primitive" aria-pressed="false">返回原始值</button>
+            </div>
+          </div>
+          <div class="new-stage">
+            <div class="new-code-col">
+              <div class="new-case-code" data-case="normal">
+                <div class="codeblock">
+                  <div class="code-head"><span class="code-file">new-normal.js</span><button class="copy-btn" type="button">复制</button></div>
+                  <pre><code>function Dog(name) {
+  this.name = name;
+}
+
+const dog = new Dog("旺财");</code></pre>
+                </div>
+              </div>
+              <div class="new-case-code" data-case="override" hidden>
+                <div class="codeblock">
+                  <div class="code-head"><span class="code-file">new-return-object.js</span><button class="copy-btn" type="button">复制</button></div>
+                  <pre><code>function Dog(name) {
+  this.name = name;
+  return { name: "替身" };
+}
+
+const dog = new Dog("旺财");</code></pre>
+                </div>
+              </div>
+              <div class="new-case-code" data-case="primitive" hidden>
+                <div class="codeblock">
+                  <div class="code-head"><span class="code-file">new-return-primitive.js</span><button class="copy-btn" type="button">复制</button></div>
+                  <pre><code>function Dog(name) {
+  this.name = name;
+  return 42;
+}
+
+const dog = new Dog("旺财");</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="new-visual">
+              <div class="obj-card" id="newObjCard">
+                <div class="obj-head"><span>新建对象 · this</span><span class="obj-badge">object</span></div>
+                <div class="obj-props" id="newObjProps"><p class="obj-empty">还没有创建对象</p></div>
+                <div class="obj-proto" id="newObjProto">[[Prototype]]：等待读取 <code>Dog.prototype</code></div>
+              </div>
+              <div class="new-result-card" id="newResultCard" hidden>
+                <p class="result-title">最终结果</p>
+                <p class="result-body" id="newResultBody"></p>
+              </div>
+            </div>
+          </div>
+          <div class="new-caption" aria-live="polite">
+            <span class="step-tag" id="newStepTag">STEP 1 / 4</span>
+            <h4 id="newStepTitle">读取 prototype</h4>
+            <p id="newStepDesc">先确认 Dog 可以被 new 调用，再读取 Dog.prototype，准备把它作为新对象的原型。</p>
+          </div>
+          <div class="new-controls">
+            <div class="step-dots" id="newDots" aria-hidden="true"><i class="is-active"></i><i></i><i></i><i></i></div>
+            <div class="lab-controls">
+              <button class="lab-btn" id="newPrev" type="button" disabled>← 上一步</button>
+              <button class="lab-btn lab-btn--primary" id="newNext" type="button">下一步 →</button>
+            </div>
+          </div>
+        </div>
+
+        <h3>第四步才是最容易错的地方</h3>
+        <p>如果构造函数没有返回任何东西，或者返回了数字、字符串、布尔值、<code>null</code>、<code>undefined</code> 这类原始值，<code>new</code> 都会忽略它，仍然返回刚创建的那个对象。只有<strong>显式返回一个对象</strong>（函数也算对象）时，结果才会被替换：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">return-rules.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function A() { this.x = 1; }
+function B() { this.x = 1; return { x: 2 }; }
+function C() { this.x = 1; return 42; }
+
+new A().x; // 1：普通情况，返回新建对象
+new B().x; // 2：返回了另一个对象，它取代 this
+new C().x; // 1：42 是原始值，被忽略
+
+new B() instanceof B; // false：返回的字面量对象的原型是 Object.prototype</code></pre>
+        </div>
+
+        <div class="callout callout--key">
+          <p class="callout-label">核心规则</p>
+          <p><code>new</code> 的结果不总是“新创建的那个对象”。构造函数如果显式返回对象，这个对象就会成为最终结果；返回原始值则被忽略。判断 <code>instanceof</code> 时看的是最终对象的原型链，而不是“曾经在构造函数里给 this 赋过值”。</p>
+        </div>
+
+        <p class="small-note">补一个容易忽略的规则差异：如果构造函数的 <code>prototype</code> 属性不是对象（例如被赋值为 <code>null</code>），<code>new</code> 会回退使用 <code>Object.prototype</code> 作为新对象的原型；但 <code>instanceof</code> 在同样情况下会抛出 <code>TypeError</code>。两者对“非法 prototype”的处理并不相同。</p>
+
+        <h3><code>instanceof</code>：把族谱拿在手里逐层对照</h3>
+        <p>现在再看 <code>p instanceof Person</code>。它并没有去问 <code>p.constructor</code> 是谁，而是做了一件更直接的事：取出 <code>Person.prototype</code>，然后从 <code>p</code> 开始沿原型链向上找，看这个对象在不在链上。</p>
+
+        <div class="chain-flow" role="img" aria-label="p 的原型链是 Person.prototype、Object.prototype、null；Person.prototype 在链上，所以 p instanceof Person 为 true。">
+          <span class="flow-node">p</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--green">Person.prototype<small>要寻找的目标</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--muted">null</span>
+        </div>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">instanceof-basic.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>p instanceof Person;                  // true：链上有 Person.prototype
+p instanceof Object;                  // true：链上也有 Object.prototype
+p instanceof Array;                   // false：链上没有 Array.prototype
+
+({}) instanceof Object;               // true
+Object.create(null) instanceof Object; // false：它没有原型链，更不会经过 Object.prototype
+null instanceof Object;               // false：原始值直接返回 false</code></pre>
+        </div>
+
+        <p>把普通构造函数的情况写成步骤，就是：</p>
+        <ol>
+          <li>如果左边的值是原始值，直接返回 <code>false</code>。</li>
+          <li>取出右边构造函数的 <code>prototype</code> 属性；它必须是一个对象，否则抛出 <code>TypeError</code>。</li>
+          <li>从左边对象的 <code>[[Prototype]]</code> 开始，逐层向上比较。</li>
+          <li>某一层正好等于目标 <code>prototype</code>，返回 <code>true</code>；走到 <code>null</code> 还没有，返回 <code>false</code>。</li>
+        </ol>
+
+        <div class="callout callout--deep">
+          <p class="callout-label">进阶注脚</p>
+          <p><code>instanceof</code> 可以被改写。若右侧对象定义了可调用的 <code>[Symbol.hasInstance]</code>，运算符会调用它，而不一定再去查原型链：</p>
+          <pre style="margin:10px 0 10px;padding:12px 14px;border-radius:9px;background:#14211e;color:#e4eee8;font-family:var(--mono);font-size:.76rem;line-height:1.75;overflow-x:auto"><code style="background:none;border:0;color:inherit;padding:0">class Even {
+  static [Symbol.hasInstance](value) {
+    return typeof value === "number" && value % 2 === 0;
+  }
+}
+
+2 instanceof Even; // true：走的是自定义逻辑，不是原型链</code></pre>
+          <p>另外，<code>instanceof</code> 依赖同一个运行环境里的原型对象。跨 <code>iframe</code> / 不同 realm 时，同一个构造函数的 <code>prototype</code> 可能不是同一个对象，判断会失效；数组类型可以优先用 <code>Array.isArray</code>。这也说明：<code>instanceof</code> 是一个普通的可定制运算符，不是绝对可靠的“类型身份证”。</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="inheritance" aria-labelledby="inheritance-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 04 <span>把链接起来</span></div>
+        <span class="chapter-ghost" aria-hidden="true">04</span>
+        <h2 id="inheritance-title">分家时，接上两条链</h2>
+        <p class="lead">原型继承不是把父类的方法复制一份到子类，而是给新家族接上旧家族的公共技能箱，并决定构造函数如何初始化实例。ES5 需要手动接线，<code>class extends</code> 把这套动作标准化了。</p>
+      </header>
+      <div class="prose">
+        <h3>ES5 写法：三步接线</h3>
+        <p>先看一个完整的“动物 → 狗”的例子。它做了三件事：初始化父类字段、把实例原型链接上、修复 <code>constructor</code>。</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">es5-inherit.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function Animal(name) {
+  this.name = name;
+}
+Animal.prototype.eat = function () {
+  return this.name + " 在吃东西";
+};
+
+function Dog(name, breed) {
+  Animal.call(this, name); // ① 借用父类构造函数，初始化父类字段
+  this.breed = breed;
+}
+
+Dog.prototype = Object.create(Animal.prototype); // ② 接上实例原型链
+Object.defineProperty(Dog.prototype, "constructor", {
+  value: Dog,
+  writable: true,
+  configurable: true
+}); // ③ 让 constructor 指回 Dog
+
+Dog.prototype.bark = function () {
+  return "汪！";
+};
+
+const d = new Dog("旺财", "柴犬");
+
+d.eat();                         // "旺财 在吃东西"：继承自 Animal.prototype
+d.bark();                        // "汪！"
+d instanceof Dog;                // true
+d instanceof Animal;             // true
+Object.getPrototypeOf(Dog.prototype) === Animal.prototype; // true</code></pre>
+        </div>
+
+        <div class="chain-flow" role="img" aria-label="实例 d 的原型链是 Dog.prototype、Animal.prototype、Object.prototype、null。">
+          <span class="flow-node flow-node--gold">d<small>name、breed 自有</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Dog.prototype<small>自有：bark</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Animal.prototype<small>自有：eat</small></span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--muted">null</span>
+        </div>
+
+        <div class="callout callout--warn">
+          <p class="callout-label">为什么不用 <code>Dog.prototype = new Animal()</code></p>
+          <p>这种写法会提前执行一次父类构造函数：如果父类需要参数，你得传占位值；如果父类在 <code>this</code> 上创建了数组、对象等实例状态，它们会跑到 <code>Dog.prototype</code> 上，被所有实例共享。<code>Object.create(Animal.prototype)</code> 只建立原型链接，不执行父类构造函数，职责更干净。</p>
+        </div>
+
+        <h3>ES6 写法：<code>extends</code> 同时接上两条链</h3>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">es6-extends.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>class Animal {
+  constructor(name) {
+    this.name = name;
+  }
+  eat() {
+    return `${this.name} 在吃东西`;
+  }
+  static info() {
+    return "Animal";
+  }
+}
+
+class Dog extends Animal {
+  constructor(name, breed) {
+    super(name);        // 调用父类构造函数，初始化 this
+    this.breed = breed;
+  }
+  bark() {
+    return "汪！";
+  }
+}
+
+const d = new Dog("旺财", "柴犬");
+
+d.eat();     // "旺财 在吃东西"
+Dog.info();  // "Animal"：连静态方法也能继承
+
+Object.getPrototypeOf(Dog.prototype) === Animal.prototype; // true：实例链
+Object.getPrototypeOf(Dog) === Animal;                     // true：构造函数链</code></pre>
+        </div>
+
+        <p><code>extends</code> 悄悄做了两件事，正好对应“两条链”：</p>
+
+        <div class="chain-flow chain-flow--wrap" role="img" aria-label="实例链：d 的原型是 Dog.prototype，Dog.prototype 的原型是 Animal.prototype；构造函数链：Dog 的原型是 Animal，Animal 的原型是 Function.prototype。">
+          <span class="flow-node">d</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Dog.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Animal.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype</span>
+        </div>
+        <div class="chain-flow chain-flow--wrap" role="img" aria-label="构造函数链：Dog 的原型是 Animal，Animal 的原型是 Function.prototype，Function.prototype 的原型是 Object.prototype。">
+          <span class="flow-node flow-node--green">Dog</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--green">Animal</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Function.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype</span>
+        </div>
+
+        <p>这两条链分工不同：<strong>实例链</strong>让 <code>d.eat()</code> 能找到父类原型上的方法；<strong>构造函数链</strong>让 <code>Dog.info()</code> 能找到父类构造函数上的静态方法。ES5 手动模式通常只接了第一条；如果也想要静态继承，需要额外写 <code>Object.setPrototypeOf(Dog, Animal)</code>。</p>
+
+        <div class="metaphor">
+          <span class="metaphor-mark" aria-hidden="true">喻</span>
+          <div>
+            <span class="metaphor-label">打个比方 · 分家与过继</span>
+            <p>ES5 的做法像分家：先建一只新的公共技能箱（<code>Dog.prototype</code>），用 <code>Object.create</code> 把它挂到老技能箱（<code>Animal.prototype</code>）下面；分家时还要请老族长来给新成员训话（<code>Animal.call(this, ...)</code>），并在新箱子上贴好铭牌（修复 <code>constructor</code>）。</p>
+            <p><code>class extends</code> 则像正式过继：新家的公库自动挂到老家公库下面，连“新家”这个族长本人也认老家为父，所以老族的静态技能同样能继承。两条链，一次接好。</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>对比项</th><th>ES5 手动接线</th><th><code>class extends</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>实例原型链</td><td><code>Dog.prototype = Object.create(Animal.prototype)</code></td><td>自动设置 <code>Dog.prototype</code> 的 <code>[[Prototype]]</code></td></tr>
+              <tr><td>构造函数链</td><td>默认没有；需要手动 <code>Object.setPrototypeOf(Dog, Animal)</code></td><td>自动设置 <code>Object.getPrototypeOf(Dog) === Animal</code></td></tr>
+              <tr><td>初始化父类字段</td><td><code>Animal.call(this, name)</code></td><td><code>super(name)</code></td></tr>
+              <tr><td>调用限制</td><td>普通函数，不写 <code>new</code> 也能调用（要自己小心 <code>this</code>）</td><td>构造函数必须用 <code>new</code> 调用，否则抛 <code>TypeError</code></td></tr>
+              <tr><td>方法可枚举性</td><td>直接赋值到 <code>prototype</code> 的方法默认可枚举</td><td>类方法默认不可枚举</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>还有一个容易忽略的细节：<code>class</code> 里直接写在类体中的实例字段和方法，落点并不一样。</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">fields-vs-methods.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>class Counter {
+  count = 0;              // 实例字段：每个实例自己一份
+  increment() {           // 原型方法：放在 Counter.prototype 上共享
+    this.count += 1;
+  }
+}
+
+const a = new Counter();
+const b = new Counter();
+
+a.count = 10;
+b.count;                  // 0：互不影响
+a.increment === b.increment; // true：方法共享
+Object.hasOwn(a, "increment"); // false</code></pre>
+        </div>
+
+        <div class="callout callout--deep">
+          <p class="callout-label">再往下半步</p>
+          <p><code>super.method()</code> 的查找起点是“父类原型”，但调用时的 <code>this</code> 仍然是当前实例。也就是说，子类方法里写 <code>super.eat()</code>，找到的是 <code>Animal.prototype.eat</code>，执行时 <code>this</code> 指向 <code>d</code>。这让父类方法能操作子类实例的数据，而不需要知道子类的存在。</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="engine" aria-labelledby="engine-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 05 <span>规范与引擎</span></div>
+        <span class="chapter-ghost" aria-hidden="true">05</span>
+        <h2 id="engine-title">再往下看一层</h2>
+        <p class="lead">比喻帮我们建立直觉，但真正决定行为的是规范里的内部方法与算法；真正决定性能的，是引擎如何优化这些查找。现在把“族谱”放回语言实现里。</p>
+      </header>
+      <div class="prose">
+        <h3>规范视角：查找是一段确定的算法</h3>
+        <p>在 ECMAScript 规范中，<code>[[Prototype]]</code> 是一个<strong>内部槽（internal slot）</strong>，不是可以用点号直接访问的普通属性。引擎通过对象的内部方法 <code>[[GetPrototypeOf]]</code> / <code>[[SetPrototypeOf]]</code> 处理它；<code>Object.getPrototypeOf(obj)</code> 只是面向普通对象开放的一个入口。Proxy 等“奇异对象”可以自定义这些内部方法，因此并非所有对象的原型行为都像普通对象那样直来直去。</p>
+        <p>读取属性时，普通对象的 <code>[[Get]]</code> 内部方法会执行一段逻辑（规范里常以 OrdinaryGet 来表述）：</p>
+
+        <ol>
+          <li>在当前对象上查找自有属性 <code>P</code>。</li>
+          <li>找到了：如果是数据属性，返回它的值；如果是访问器属性，用<strong>最初的接收者</strong>作为 <code>this</code> 调用 getter。</li>
+          <li>没找到：令当前对象等于它的 <code>[[GetPrototypeOf]]()</code>，重新执行第 1 步。</li>
+          <li>当前对象为 <code>null</code>：返回 <code>undefined</code>。</li>
+        </ol>
+
+        <p>第 2 步有一个很容易忽略的细节：访问器里的 <code>this</code> 始终是最初被读取的那个对象，而不是“当前查到第几层”。所以父层定义的 getter，可以读到子层自己的数据：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">receiver.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const proto = {
+  _name: "默认值",
+  get name() {
+    return this._name;
+  }
+};
+
+const child = Object.create(proto);
+child._name = "小明";
+
+child.name; // "小明"：getter 里的 this 是最初的 child，不是 proto</code></pre>
+        </div>
+
+        <p>另一个细节是“找到就停”。只要当前层有同名自有属性，查找就不会继续往上，即使它的值是 <code>undefined</code>：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">stop-at-found.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const proto = { x: 1 };
+const obj = Object.create(proto);
+obj.x = undefined;
+
+obj.x; // undefined：已经在 obj 自己这一层找到了，不会再往上取 1</code></pre>
+        </div>
+
+        <h4>读与写不对称：赋值通常落在接收者自己身上</h4>
+        <p>读取会委托，写入却默认是“自己来”。但如果父层有同名 setter，或者同名属性是只读的，赋值行为就会改变：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">write-cases.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>"use strict";
+
+const proto = {
+  set x(v) {
+    this._x = v * 2;
+  }
+};
+const child = Object.create(proto);
+
+child.x = 3;             // 调用继承来的 setter，this 是 child
+child.x;                 // undefined：child 没有自己的 x，父层也没有 getter
+child._x;                // 6
+Object.hasOwn(child, "x"); // false：并没有生成名为 x 的自有属性
+
+const readOnlyProto = {};
+Object.defineProperty(readOnlyProto, "ro", { value: 1, writable: false });
+const child2 = Object.create(readOnlyProto);
+
+child2.ro = 2;           // TypeError：继承的只读数据属性阻止赋值
+Object.hasOwn(child2, "ro"); // false</code></pre>
+        </div>
+
+        <p class="small-note">最后一种情况在非严格模式下不会抛错，而是静默失败；在严格模式下才会抛出 <code>TypeError</code>。这也解释了为什么“给对象赋值”不能简单理解成“写进自己的哈希表”。</p>
+
+        <div class="thesis">
+          <p>规范定义“怎么找”，引擎决定“找得多快”；但两者都不改变一条链最终停在 <em><code>null</code></em> 的事实。</p>
+        </div>
+
+        <h3>引擎视角：快的不是“链”，而是稳定的形状</h3>
+        <p>以 V8 为例。如果每次属性读取都从哈希表里逐层查钥匙，代价会很高；引擎需要让常见的访问变成几个机器指令。它借助的典型机制是<strong>隐藏类</strong>与<strong>内联缓存</strong>：</p>
+
+        <div class="three-col">
+          <div class="mini-card">
+            <span class="k">SHAPE</span>
+            <h4>隐藏类（Map）</h4>
+            <p>描述对象的属性布局、属性顺序等“形状”信息，也记录它的原型。形状相同的对象可以复用同一套访问策略。</p>
+          </div>
+          <div class="mini-card">
+            <span class="k">CACHE</span>
+            <h4>内联缓存（IC）</h4>
+            <p>在具体的属性访问点记住：刚才这种形状的对象，属性最终在哪个持有者上、是数据属性还是访问器。</p>
+          </div>
+          <div class="mini-card">
+            <span class="k">GUARD</span>
+            <h4>前提与失效</h4>
+            <p>缓存成立的前提是形状和原型关系不变。原型被替换、形状被改变、访问点遇到太多不同形状，都可能让缓存失效或退化。</p>
+          </div>
+        </div>
+
+        <p>换句话说，现代引擎并不是每次都真的“从头问一遍祖先”。对于形状稳定、访问点固定的代码，它可以把命中的路径缓存下来；下一次只要前提仍成立，就直接复用。也正因为有这些前提，<strong>频繁替换原型、在热路径上大改对象形状</strong>会让优化更难维持，退回更通用的查找路径。</p>
+
+        <div class="callout callout--key">
+          <p class="callout-label">性能上的正确结论</p>
+          <p>“原型链查找一定很慢”是过度简化。稳定的形状和稳定的原型关系可以被优化得很好；真正值得避免的是在热路径上频繁修改原型或对象形状、同一个访问点混用太多种对象形状，以及无边无际的原型链带来的维护成本。设计上把共享方法放在原型、实例数据放在实例上，本来就符合引擎的优化直觉。</p>
+        </div>
+
+        <h3>原型污染：不要把公共祖产当成草稿纸</h3>
+        <p><code>Object.prototype</code> 是所有普通对象共同经过的一层。往上面挂一个属性，会有海量对象瞬间“继承”它：</p>
+
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">pollution.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>Object.prototype.isAdmin = true;
+
+const guest = {};
+guest.isAdmin; // true：guest 自己没写，就沿链读到了公共原型上的属性
+
+delete Object.prototype.isAdmin; // 记得清理
+
+const normal = {};
+normal["__proto__"] = { hacked: true }; // 对普通对象，这会触发继承来的 setter
+normal.hacked;                          // true：normal 的原型被换掉了
+
+const dict = Object.create(null);
+dict["__proto__"] = "只是一个普通键";     // 没有继承 setter，只是一条普通自有属性
+Object.getPrototypeOf(dict);            // null：原型没有被修改</code></pre>
+        </div>
+
+        <p>这也是原型污染攻击的入口：如果合并逻辑不加判断地把用户可控的键（尤其是 <code>__proto__</code>）写到普通对象上，就可能顺着 setter 改写原型，影响后续所有对象。防御思路很简单但必须落实：<strong>不要修改内置原型</strong>；需要纯字典时用 <code>Object.create(null)</code> 或 <code>Map</code>；处理不可信输入时校验键，并只操作自有属性。</p>
+
+        <h3>函数也是对象：那 Object 和 Function 谁先谁后？</h3>
+        <p>把函数也当成对象，问题会突然变得像“鸡生蛋”：<code>Person</code> 的原型是 <code>Function.prototype</code>；<code>Function</code> 本身也是一个函数，那它的原型是谁？答案是 <code>Function.prototype</code>。这看起来像自己指向自己，其实并没有环：</p>
+
+        <div class="chain-flow chain-flow--wrap" role="img" aria-label="函数链：Person 的原型是 Function.prototype，Function.prototype 的原型是 Object.prototype，Object.prototype 的原型是 null。Function 和 Object 的原型同样是 Function.prototype，因此它们也沿这条链终止于 null。">
+          <span class="flow-node">Person</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Function.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node">Object.prototype</span>
+          <span class="flow-link"><span aria-hidden="true">→</span><small>[[Prototype]]</small></span>
+          <span class="flow-node flow-node--muted">null</span>
+        </div>
+
+        <p><code>Function</code> 本身也走同一条路，只是它的起点是 <code>Function</code> 而不是 <code>Person</code>。它和 <code>Function.prototype</code> 是两个不同的对象，所以链路是 <code>Function → Function.prototype → Object.prototype → null</code>，并不会绕回起点。</p>
+
+        <p>这里最容易打结的是：为什么 <code>Function.__proto__ === Function.prototype</code>，而 <code>Object.__proto__ !== Object.prototype</code>？先把两条线分开：</p>
+        <ul>
+          <li><strong><code>X.prototype</code>：</strong><code>X</code> 给“用 <code>new X</code> 创建的实例”准备的公共原型。</li>
+          <li><strong><code>X.__proto__</code>（即 <code>Object.getPrototypeOf(X)</code>）：</strong><code>X</code> 自己作为一个对象时，它的上一级是谁。</li>
+        </ul>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>构造函数 X</th><th><code>X.prototype</code> 指向</th><th><code>Object.getPrototypeOf(X)</code></th><th>为什么</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Function</code></td><td><code>Function.prototype</code></td><td><code>Function.prototype</code></td><td>它给函数实例准备的原型就是 <code>Function.prototype</code>；它自己也是一个函数。</td></tr>
+              <tr><td><code>Object</code></td><td><code>Object.prototype</code></td><td><code>Function.prototype</code></td><td>它给普通对象准备的是 <code>Object.prototype</code>；但它自己也是一个函数。</td></tr>
+              <tr><td><code>Person</code></td><td><code>Person.prototype</code></td><td><code>Function.prototype</code></td><td>它给 Person 实例准备的是 <code>Person.prototype</code>；但它自己也是一个函数。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><code>Function</code> 的两条线碰巧都指向 <code>Function.prototype</code>，是因为它是“函数的构造函数”：它为函数实例准备的公共原型本来就该是 <code>Function.prototype</code>；而它自己也是函数，所以它自己的父对象也是 <code>Function.prototype</code>。这是两条不同的链接落在同一个对象上，不是自己指向自己：<code>Function !== Function.prototype</code>。</p>
+        <p><code>Object</code> 则是“普通对象的构造函数”：它为普通对象实例准备的是 <code>Object.prototype</code>；但它自己作为函数，父对象仍然是 <code>Function.prototype</code>。所以 <code>Object.__proto__ !== Object.prototype</code>。一个说的是“工厂的产品默认认谁为父”，另一个说的是“工厂自己认谁为父”。</p>
+        <p>最后别忘了，<code>Function.prototype.constructor === Function</code> 只是一条普通的“回指属性”，不是原型链上的边。真正决定属性查找方向的是 <code>[[Prototype]]</code>：<code>Function</code> 问 <code>Function.prototype</code>，<code>Function.prototype</code> 再问 <code>Object.prototype</code>，然后到 <code>null</code>。两条箭头方向不同，所以不会循环。</p>
+
+        <p><code>Function.prototype</code> 自己也是一个函数对象，所以“函数对象的默认父级是 <code>Function.prototype</code>”这条规则到它这里必须转向：如果它也以自己为父级，就会形成循环。规范把它接到 <code>Object.prototype</code> 上，让它成为函数链与对象链的交汇点。这样，函数链上的查找继续向上时，也能用到 <code>Object.prototype</code> 提供的通用对象能力。这个连接同样是引擎在初始化环境时接好的，不是因为 <code>Function.prototype</code> 被 <code>new Object</code> 创建过。</p>
+
+        <ul class="identity-list">
+          <li class="identity"><code>Function.__proto__ === Function.prototype</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>Object.__proto__ === Function.prototype</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>Function.prototype.__proto__ === Object.prototype</code><span class="identity-val">true</span></li>
+          <li class="identity"><code>Object.prototype.__proto__ === null</code><span class="identity-val">true</span></li>
+        </ul>
+
+        <div class="callout callout--warn">
+          <p class="callout-label">别把“原型关系”当成“创建关系”</p>
+          <p><code>Function.__proto__ === Function.prototype</code> 只说明 <code>Function</code> 在原型链上“像一个函数实例”，<strong>不代表它是运行时执行 <code>new Function(...)</code> 得到的</strong>。如果必须先有 <code>Function</code> 才能 <code>new Function</code>，就会陷入“先有鸡还是先有蛋”的循环。内建的 <code>Function</code> 与 <code>Function.prototype</code> 由引擎在初始化运行环境时按规范直接创建，并直接接好原型关系；“像实例”和“由构造函数创建”是两回事。</p>
+          <p>同理，函数声明和箭头函数不是用 <code>new Function</code> 创建的，但它们的 <code>[[Prototype]]</code> 仍然是 <code>Function.prototype</code>；对象字面量 <code>{}</code> 也不是用 <code>new Object</code> 创建的，但它的 <code>[[Prototype]]</code> 是 <code>Object.prototype</code>。<code>instanceof</code> 和原型链只能告诉你“像不像某构造函数的实例”，不能告诉你“这个对象是不是由那个构造函数调用产生的”。</p>
+        </div>
+
+        <div class="callout callout--deep">
+          <p class="callout-label">引擎的“开天辟地”</p>
+          <p>这些根部关系（<code>Function.prototype</code>、<code>Object.prototype</code>、<code>Function</code>、<code>Object</code> 等内建对象）由引擎在初始化运行环境时直接建立，不是靠某一行普通 <code>new</code> 代码套娃出来的。否则就会陷入“到底谁先创建谁”的无限循环。这也解释了为什么最顶端不是某个用户对象，而是一个明确的终止值：<code>Object.prototype</code> 的 <code>[[Prototype]]</code> 被直接设为 <code>null</code>。</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="pitfalls" aria-labelledby="pitfalls-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 06 <span>容易踩的坑</span></div>
+        <span class="chapter-ghost" aria-hidden="true">06</span>
+        <h2 id="pitfalls-title">六个容易踩的坑</h2>
+        <p class="lead">概念差不多都齐了。下面这些判断偏差最容易出现在面试和真实代码里。每遇到一个，先问同一句话：<strong>现在站在谁身上？</strong></p>
+      </header>
+      <div class="prose">
+        <div class="pitfall-grid">
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 01</span><span class="pitfall-tag">混淆两个原型</span></div>
+            <h3>把 <code>fn.prototype</code> 当成 <code>fn</code> 自己的原型</h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-1.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>function Person() {}
+
+// Person 自己拿到的原型：
+Object.getPrototypeOf(Person); // Function.prototype
+
+// Person 给实例准备的原型：
+Person.prototype;
+Person.__proto__ === Person.prototype; // false</code></pre>
+            </div>
+            <p><code>prototype</code> 是函数身上的一个普通属性，不是“函数自己的原型”。函数自己的原型要通过 <code>Object.getPrototypeOf(fn)</code> 或 <code>fn.__proto__</code> 读取。</p>
+          </div>
+
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 02</span><span class="pitfall-tag">替换原型</span></div>
+            <h3>换掉 <code>prototype</code>，旧实例不会跟着搬家</h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-2.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>function Dog() {}
+const oldDog = new Dog();
+
+Dog.prototype = { bark() { return "汪"; } };
+const newDog = new Dog();
+
+oldDog instanceof Dog;      // false
+newDog.constructor === Dog; // false</code></pre>
+            </div>
+            <p>实例的 <code>[[Prototype]]</code> 在 <code>new</code> 的那一刻就接好了。后来替换 <code>Dog.prototype</code>，只是改了函数的一个属性，旧实例仍指向旧对象；新对象又不会自动拥有 <code>constructor: Dog</code>。所以要么别整体替换，要么替换后显式修复 <code>constructor</code>。</p>
+          </div>
+
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 03</span><span class="pitfall-tag">方法与实例</span></div>
+            <h3>把共享方法写进构造函数里</h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-3.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>function User(name) {
+  this.name = name;
+  this.greet = () => "Hi, " + this.name;
+  // greet 是每个实例自己的方法
+}
+
+// bye 放在原型上，所有实例共享
+User.prototype.bye = function () {
+  return "Bye, " + this.name;
+};</code></pre>
+            </div>
+            <p>写在构造函数里的箭头函数或函数表达式，会在每次 <code>new</code> 时生成新的函数对象，成为实例的自有属性。数量一多，内存和初始化成本都会上来。共享行为优先放原型；确实需要“锁死 this”的回调（例如稍后作为事件处理器传递），才考虑逐实例绑定。</p>
+          </div>
+
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 04</span><span class="pitfall-tag">箭头函数</span></div>
+            <h3>以为所有函数都能 <code>new</code>，也都有 <code>prototype</code></h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-4.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>const arrow = () => {};
+
+arrow.prototype; // undefined
+new arrow();     // TypeError
+
+const obj = { method() {} };
+Object.hasOwn(obj.method, "prototype");
+// false：对象方法也不是构造函数</code></pre>
+            </div>
+            <p>箭头函数没有自己的 <code>prototype</code>，也不能作为构造函数；对象方法简写、类方法、异步函数通常也没有自己的 <code>prototype</code>。需要被 <code>new</code> 的普通函数通常才有自己的 <code>prototype</code> 对象。最稳妥的判断是直接看 <code>fn.prototype</code>，而不是凭“它是不是函数”下结论。</p>
+          </div>
+
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 05</span><span class="pitfall-tag">hasOwnProperty</span></div>
+            <h3>直接调用 <code>obj.hasOwnProperty()</code></h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-5.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>const bare = Object.create(null);
+bare.hasOwnProperty;      // undefined
+bare.hasOwnProperty("x"); // TypeError
+
+const user = { hasOwnProperty: 1 };
+user.hasOwnProperty("name"); // TypeError</code></pre>
+            </div>
+            <p>它本身是一个可以被遮蔽、也可以根本不存在的继承方法。判断自有属性用 <code>Object.hasOwn(obj, "key")</code>；需要兼容很老的环境时，可以用 <code>Object.prototype.hasOwnProperty.call(obj, "key")</code>。</p>
+          </div>
+
+          <div class="pitfall">
+            <div class="pitfall-top"><span class="pitfall-num">误区 06</span><span class="pitfall-tag">__proto__</span></div>
+            <h3>把 <code>__proto__</code> 当成每个对象都有的内部槽</h3>
+            <div class="codeblock codeblock--plain">
+              <div class="code-head"><span class="code-file">oops-6.js</span><button class="copy-btn" type="button">复制</button></div>
+              <pre><code>const bare = Object.create(null);
+bare.__proto__;            // undefined
+bare.__proto__ = { x: 1 };
+// 没有继承 setter：只是新建了一个普通自有属性
+Object.getPrototypeOf(bare); // null
+Object.hasOwn(bare, "__proto__"); // true</code></pre>
+            </div>
+            <p><code>__proto__</code> 是 <code>Object.prototype</code> 上的访问器，不是内部槽本身。普通对象通过继承得到它，所以看起来“每个对象都有”；但无原型对象没有，赋值还可能被当成普通键。读写原型请使用 <code>Object.getPrototypeOf</code> / <code>Object.setPrototypeOf</code>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout--key">
+          <p class="callout-label">判断任何写法，先问三个问题</p>
+          <p><strong>1. 现在读的，是谁的自有属性？</strong> 如果自己没有，下一步才轮到原型链。<br><strong>2. 要找的东西，在链上的哪一层？</strong> 先写下从实例到 <code>null</code> 的完整路径，答案通常就出来了。<br><strong>3. 写操作落在谁身上？</strong> 是新建自有属性、触发继承的 setter，还是被只读属性拦下？</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="cheatsheet" aria-labelledby="cheatsheet-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 07 <span>复习速查</span></div>
+        <span class="chapter-ghost" aria-hidden="true">07</span>
+        <h2 id="cheatsheet-title">一张纸，带走整条链</h2>
+        <p class="lead">如果把前面的内容压缩成一页，你应该能独立写出查找流程、画出关系图，并在不看笔记的情况下说出下面这些等式为什么成立。</p>
+      </header>
+      <div class="prose">
+        <h3>查找流程，一眼看完</h3>
+        <div class="lookup-flow" role="img" aria-label="属性查找流程：从最初接收者开始；先查自有属性，找到就返回；否则读取 [[Prototype]]，若为 null 返回 undefined；否则把原型对象设为当前对象并重复。">
+          <div class="flow-row">
+            <div class="flow-step">
+              <strong>01 · 起点</strong>
+              <p>把最初被读取的对象设为“当前对象”。</p>
+            </div>
+            <span class="flow-sep" aria-hidden="true">→</span>
+            <div class="flow-step">
+              <strong>02 · 查自己</strong>
+              <p>在当前对象上找同名自有属性。找到就停下，按描述符取值（访问器则调用 getter，this 是接收者）。</p>
+            </div>
+            <span class="flow-sep" aria-hidden="true">→</span>
+            <div class="flow-step">
+              <strong>03 · 往上走</strong>
+              <p>没找到，就取 <code>[[Prototype]]</code>。如果它是 <code>null</code>，返回 <code>undefined</code>。</p>
+            </div>
+            <span class="flow-sep" aria-hidden="true">↺</span>
+            <div class="flow-step flow-step--answer">
+              <strong>04 · 继续问</strong>
+              <p>否则把原型对象设为当前对象，回到第 02 步。</p>
+            </div>
+          </div>
+        </div>
+
+        <h3>必会关系，一次对齐</h3>
+        <p class="small-note">以下以 <code>function Person(name) { this.name = name; }</code> 与 <code>const p = new Person("小明")</code> 为前提。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>关系</th><th>结果</th><th>为什么</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Object.getPrototypeOf(p) === Person.prototype</code></td><td><code>true</code></td><td><code>new</code> 建立实例的认亲链接</td></tr>
+              <tr><td><code>p.__proto__ === Person.prototype</code></td><td><code>true</code></td><td>继承来的访问器读取真实原型（普通对象）</td></tr>
+              <tr><td><code>Person.prototype.constructor === Person</code></td><td><code>true</code></td><td>默认原型对象自带的回指约定</td></tr>
+              <tr><td><code>Object.getPrototypeOf(Person.prototype) === Object.prototype</code></td><td><code>true</code></td><td>默认原型对象也是普通对象</td></tr>
+              <tr><td><code>Object.getPrototypeOf(Person) === Function.prototype</code></td><td><code>true</code></td><td>函数也是对象</td></tr>
+              <tr><td><code>Function.__proto__ === Function.prototype</code></td><td><code>true</code></td><td><code>Function</code> 本身也是函数</td></tr>
+              <tr><td><code>Object.__proto__ === Function.prototype</code></td><td><code>true</code></td><td><code>Object</code> 本身也是函数</td></tr>
+              <tr><td><code>Function.prototype.__proto__ === Object.prototype</code></td><td><code>true</code></td><td><code>Function.prototype</code> 也是对象</td></tr>
+              <tr><td><code>Object.prototype.__proto__ === null</code></td><td><code>true</code></td><td>普通对象原型链的终点</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>四条铁律</h3>
+        <ol class="rule-list">
+          <li><strong>读取是委托，不是拷贝。</strong>自己没有就沿着 <code>[[Prototype]]</code> 往上找；在当前层找到就停，哪怕值是 <code>undefined</code>；走到 <code>null</code> 还没有，才返回 <code>undefined</code>。</li>
+          <li><strong>三个“原型”分工不同。</strong><code>prototype</code> 是函数给实例准备的公共仓库；<code>[[Prototype]]</code> 是对象的认亲链接；<code>__proto__</code> 只是 <code>Object.prototype</code> 上读写后者的访问器。</li>
+          <li><strong><code>new</code> 负责接链，返回值有例外。</strong>它创建对象、把原型指向 <code>Ctor.prototype</code>、以新对象为 <code>this</code> 执行构造函数；构造函数显式返回对象时，结果会被替换，返回原始值则被忽略。</li>
+          <li><strong>继承是接链，<code>class extends</code> 接两条。</strong>实例链让实例方法可继承，构造函数链让静态方法可继承；而 <code>instanceof</code> 只是拿 <code>Ctor.prototype</code> 去实例链上逐层对照。</li>
+        </ol>
+
+        <div class="thesis">
+          <p>属性不是被复制的，是沿链被找到的；<code>new</code> 接链，<code>instanceof</code> 验链，<code>class</code> 把两条链接得更正式。</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter" id="quiz" aria-labelledby="quiz-title">
+      <header class="chapter-head">
+        <div class="chapter-label">STAGE 08 <span>课后习题</span></div>
+        <span class="chapter-ghost" aria-hidden="true">08</span>
+        <h2 id="quiz-title">把理解交给手和眼睛</h2>
+        <p class="lead">10 道题：前 8 道客观题即时批改，后 2 道编程题对照参考实现。每题都有解析，答错可以重试。先独立作答，再提交。</p>
+      </header>
+      <div class="quiz-dashboard">
+        <div class="quiz-dash-copy">
+          <p class="quiz-dash-title">自动评分</p>
+          <p class="quiz-dash-note">8 道客观题即时批改；2 道编程题对照参考实现自行检查。</p>
+        </div>
+        <div class="quiz-score-wrap" aria-label="当前答对的客观题数量">
+          <span class="quiz-score" id="quizScore">0</span>
+          <span class="quiz-score-total">/ 8</span>
+          <span class="quiz-score-label">道正确</span>
+        </div>
+        <div class="quiz-bar" aria-hidden="true"><span id="quizBar"></span></div>
+        <div class="quiz-dash-bottom">
+          <p class="quiz-remain" id="quizRemain">还有 8 道客观题未完成</p>
+          <button class="quiz-reset" id="quizReset" type="button">重新开始</button>
+        </div>
+      </div>
+      <div class="quiz-list" id="quizList"></div>
+      <div class="quiz-summary" id="quizSummary" aria-live="polite">
+        <h3 id="quizSummaryTitle">做完客观题后，这里会给出反馈</h3>
+        <p id="quizSummaryText">现在还没有作答记录。选好答案、点“提交答案”，就能看到对错与解析。</p>
+      </div>
+      <p class="quiz-footnote">自动评分只统计第 1–8 题。第 9、10 题没有内置代码执行器，请对照参考实现和测试用例自行检查。</p>
+      <noscript>
+        <p class="noscript-note">这套互动习题需要启用 JavaScript 才能显示和批改。上面的讲义正文仍然可以正常阅读。</p>
+      </noscript>
+    </section>
+  </article>
+</div>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner container">
+    <p class="footer-mark">到此为止，<code>null</code>。</p>
+    <p>原型链走完了，但查找不会停止：<code>Object.prototype</code> 的 <code>[[Prototype]]</code> 是 <code>null</code>，再往上，什么都没有了。</p>
+    <p class="footer-small">JavaScript 基础回顾 · 单文件离线讲义 · 代码示例可在浏览器控制台验证</p>
+  </div>
+</footer>
+
+<button class="to-top" id="toTop" type="button" aria-label="回到页面顶部">↑</button>
+
+<script>
+(function () {
+  "use strict";
+
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reduceMotion ? 0 : ms));
+  const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[character]));
+
+  /* ------------------------------------------------------------
+     1. 代码高亮与复制
+     ------------------------------------------------------------ */
+  const TOKEN_RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(function|const|let|var|return|new|class|extends|super|this|null|undefined|true|false|if|else|typeof|instanceof|throw|try|catch|for|while|of|in|delete|static|get|set|async|await)\b|\b(Object|Function|Array|String|Number|Boolean|Symbol|Reflect|Error|TypeError|Map|Set|JSON|console|Math|Proxy)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_$][\w$]*)(?=\s*\()/g;
+
+  function highlightCode(codeEl) {
+    const source = codeEl.textContent;
+    TOKEN_RE.lastIndex = 0;
+    let html = "";
+    let last = 0;
+    let match;
+
+    while ((match = TOKEN_RE.exec(source)) !== null) {
+      if (match.index > last) {
+        html += escapeHTML(source.slice(last, match.index));
+      }
+
+      let className = "tok-call";
+      if (match[1]) {
+        className = "tok-com";
+      } else if (match[2]) {
+        className = "tok-str";
+      } else if (match[3]) {
+        className = "tok-kw";
+      } else if (match[4]) {
+        className = "tok-builtin";
+      } else if (match[5]) {
+        className = "tok-num";
+      }
+
+      html += `<span class="${className}">${escapeHTML(match[0])}</span>`;
+      last = TOKEN_RE.lastIndex;
+    }
+
+    html += escapeHTML(source.slice(last));
+    codeEl.innerHTML = html;
+    codeEl.dataset.highlighted = "true";
+  }
+
+  function highlightAll(root = document) {
+    $$("pre code", root).forEach((codeEl) => {
+      if (!codeEl.dataset.highlighted) {
+        highlightCode(codeEl);
+      }
+    });
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+
+    if (!copied) {
+      throw new Error("copy failed");
+    }
+  }
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest(".copy-btn");
+    if (!button) {
+      return;
+    }
+
+    const codeEl = button.closest(".codeblock")?.querySelector("pre code");
+    if (!codeEl) {
+      return;
+    }
+
+    const originalLabel = button.textContent;
+    try {
+      await copyText(codeEl.textContent);
+      button.textContent = "已复制";
+      button.classList.add("is-copied");
+    } catch (error) {
+      button.textContent = "复制失败";
+    }
+
+    window.setTimeout(() => {
+      button.textContent = originalLabel;
+      button.classList.remove("is-copied");
+    }, 1500);
+  });
+
+  /* ------------------------------------------------------------
+     2. 阅读进度、章节高亮与回到顶部
+     ------------------------------------------------------------ */
+  function initChrome() {
+    const scrollBar = $("#scrollBar");
+    const toTop = $("#toTop");
+    const navLinks = $$(".topnav a, .topbar-cta, .toc a, .mobile-toc a");
+    const sections = $$(".chapter[id]");
+    let ticking = false;
+
+    function update() {
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+
+      if (scrollBar) {
+        scrollBar.style.transform = `scaleX(${ratio})`;
+      }
+      if (toTop) {
+        toTop.classList.toggle("is-visible", window.scrollY > 700);
+      }
+
+      let currentId = null;
+      sections.forEach((section) => {
+        const top = section.getBoundingClientRect().top + window.scrollY;
+        if (top - 150 <= window.scrollY) {
+          currentId = section.id;
+        }
+      });
+
+      navLinks.forEach((link) => {
+        const active = link.getAttribute("href") === `#${currentId}`;
+        link.classList.toggle("is-active", active);
+        if (active) {
+          link.setAttribute("aria-current", "location");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+    }
+
+    function onScroll() {
+      if (ticking) {
+        return;
+      }
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        update();
+        ticking = false;
+      });
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+
+    if (toTop) {
+      toTop.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      });
+    }
+
+    update();
+  }
+
+  /* ------------------------------------------------------------
+     3. 属性查找模拟器
+     ------------------------------------------------------------ */
+  function initLookupLab() {
+    const lab = $("#lookupLab");
+    if (!lab) {
+      return;
+    }
+
+    const layers = [
+      { name: "person", keys: ["name"] },
+      { name: "personProto", keys: ["greet"] },
+      { name: "Object.prototype", keys: ["toString", "valueOf", "hasOwnProperty", "constructor"] },
+      { name: "null", keys: [] }
+    ];
+    const nodes = $$(".chain-node", lab);
+    const screen = $("#lookupScreen", lab);
+    const result = $("#lookupResult", lab);
+    const chips = $$(".query-chip", lab);
+    let busy = false;
+
+    function appendLine(text, className = "") {
+      const line = document.createElement("span");
+      line.className = "console-line" + (className ? ` console-line--${className}` : "");
+      line.textContent = text;
+      screen.appendChild(line);
+    }
+
+    function clearHighlights() {
+      nodes.forEach((node) => {
+        node.classList.remove("is-checking", "is-hit", "is-miss", "is-skip");
+      });
+    }
+
+    async function runLookup(property, chip) {
+      if (busy) {
+        return;
+      }
+
+      busy = true;
+      chips.forEach((item) => {
+        item.disabled = true;
+        item.classList.remove("is-active");
+      });
+      chip.classList.add("is-active");
+      clearHighlights();
+      screen.textContent = "";
+      result.hidden = true;
+      result.className = "lookup-result-panel";
+
+      appendLine(`> person.${property}`, "q");
+      appendLine("从第 0 层开始，逐层检查自有属性…", "hint");
+
+      const hitIndex = layers.findIndex((layer) => layer.keys.includes(property));
+
+      for (let i = 0; i < layers.length; i += 1) {
+        const layer = layers[i];
+        const node = nodes[i];
+        const hasProperty = layer.keys.includes(property);
+
+        node.classList.add("is-checking");
+        appendLine(
+          `第 ${i} 层 · ${layer.name}：${hasProperty ? `发现自有属性 ${property}` : `没有 ${property}`}`,
+          hasProperty ? "hint" : "miss"
+        );
+
+        await wait(430);
+        node.classList.remove("is-checking");
+
+        if (i === hitIndex) {
+          node.classList.add("is-hit");
+          appendLine(`命中 ${layer.name}.${property}，停止查找。`, "hit");
+          nodes.slice(i + 1).forEach((laterNode) => laterNode.classList.add("is-skip"));
+          result.hidden = false;
+          result.innerHTML = `<strong>找到了：</strong>在第 ${i} 层命中 <code>${layer.name}.${property}</code>。读取到这里就结束，不会再访问上面的原型。`;
+          break;
+        }
+
+        node.classList.add("is-miss");
+
+        if (layer.name === "null") {
+          appendLine("null 没有属性，也没有 [[Prototype]]：返回 undefined。", "end");
+          result.hidden = false;
+          result.classList.add("is-missing");
+          result.innerHTML = `<strong>没有找到：</strong>整条链走完仍未发现 <code>${property}</code>，结果为 <code>undefined</code>。`;
+        } else {
+          appendLine("没有命中，读取 [[Prototype]]，继续往上 →", "hint");
+        }
+      }
+
+      await wait(120);
+      busy = false;
+      chips.forEach((item) => {
+        item.disabled = false;
+      });
+    }
+
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        runLookup(chip.dataset.query, chip);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------
+     4. new 操作拆解
+     ------------------------------------------------------------ */
+  function initNewLab() {
+    const lab = $("#newLab");
+    if (!lab) {
+      return;
+    }
+
+    const caseData = {
+      normal: {
+        resultClass: "is-object-created",
+        result: '被返回的是刚创建的对象：<code>{ name: "旺财" }</code>；它的 <code>[[Prototype]]</code> 指向 <code>Dog.prototype</code>。',
+        steps: [
+          {
+            title: "读取 prototype",
+            desc: "先确认 Dog 可以被 new 调用，再读取 Dog.prototype，准备把它作为新对象的原型。"
+          },
+          {
+            title: "创建空对象并接上原型",
+            desc: "引擎创建一个空对象，把它的 [[Prototype]] 指向 Dog.prototype。此时 this 上还没有任何自有属性。"
+          },
+          {
+            title: "以它为 this 执行函数体",
+            desc: "Dog.call(obj, \"旺财\") 执行函数体中的 this.name = name；name 成为这个新对象自己的属性。"
+          },
+          {
+            title: "没有显式返回对象，返回新对象",
+            desc: "函数体没有显式返回对象，返回 undefined 属于原始值，会被忽略；所以 new 返回刚创建的对象。"
+          }
+        ]
+      },
+      override: {
+        resultClass: "is-override",
+        result: '被返回的是构造函数里新建的对象：<code>{ name: "替身" }</code>；它的 <code>[[Prototype]]</code> 是 <code>Object.prototype</code>，所以 <code>new Dog("旺财") instanceof Dog</code> 为 <code>false</code>。',
+        steps: [
+          {
+            title: "读取 prototype",
+            desc: "先确认 Dog 可以被 new 调用，再读取 Dog.prototype，准备把它作为新对象的原型。"
+          },
+          {
+            title: "创建空对象并接上原型",
+            desc: "引擎创建一个空对象，把它的 [[Prototype]] 指向 Dog.prototype。此时 this 上还没有任何自有属性。"
+          },
+          {
+            title: "以它为 this 执行函数体",
+            desc: "先把 this.name 设为 \"旺财\"。函数体随后执行 return { name: \"替身\" }，又创建了一个新对象。"
+          },
+          {
+            title: "显式返回了对象，替换结果",
+            desc: "返回的 { name: \"替身\" } 是对象，所以它取代了刚创建的 this。它的原型是 Object.prototype，而不是 Dog.prototype，因此 new Dog() instanceof Dog 为 false。"
+          }
+        ]
+      },
+      primitive: {
+        resultClass: "is-object-created",
+        result: '被返回的仍是刚创建的对象：<code>{ name: "旺财" }</code>；<code>42</code> 被忽略。',
+        steps: [
+          {
+            title: "读取 prototype",
+            desc: "先确认 Dog 可以被 new 调用，再读取 Dog.prototype，准备把它作为新对象的原型。"
+          },
+          {
+            title: "创建空对象并接上原型",
+            desc: "引擎创建一个空对象，把它的 [[Prototype]] 指向 Dog.prototype。此时 this 上还没有任何自有属性。"
+          },
+          {
+            title: "以它为 this 执行函数体",
+            desc: "先把 this.name 设为 \"旺财\"，随后函数体返回 42。"
+          },
+          {
+            title: "原始值被忽略，返回新对象",
+            desc: "42 是原始值，不会替换 this；new 仍然返回刚创建的对象。"
+          }
+        ]
+      }
+    };
+
+    const tabs = $$(".case-tab", lab);
+    const codePanes = $$(".new-case-code", lab);
+    const objCard = $("#newObjCard", lab);
+    const objProps = $("#newObjProps", lab);
+    const objProto = $("#newObjProto", lab);
+    const resultCard = $("#newResultCard", lab);
+    const resultBody = $("#newResultBody", lab);
+    const stepTag = $("#newStepTag", lab);
+    const stepTitle = $("#newStepTitle", lab);
+    const stepDesc = $("#newStepDesc", lab);
+    const dots = $$("#newDots i", lab);
+    const prev = $("#newPrev", lab);
+    const next = $("#newNext", lab);
+    let activeCase = "normal";
+    let step = 0;
+
+    const objectStates = [
+      {
+        props: '<p class="obj-empty">还没有创建对象</p>',
+        proto: "[[Prototype]]：等待读取 <code>Dog.prototype</code>"
+      },
+      {
+        props: '<p class="obj-empty">暂无自有属性</p>',
+        proto: "[[Prototype]] → <code>Dog.prototype</code>（已经接上）"
+      },
+      {
+        props: '<span class="obj-prop"><span class="obj-prop-key">name</span><span class="obj-prop-arrow">:</span><span class="obj-prop-val">"旺财"</span></span>',
+        proto: "[[Prototype]] → <code>Dog.prototype</code>"
+      }
+    ];
+
+    function renderStep() {
+      const data = caseData[activeCase];
+      const currentStep = data.steps[step];
+      const visibleState = objectStates[Math.min(step, 2)];
+
+      stepTag.textContent = `STEP ${step + 1} / 4`;
+      stepTitle.textContent = currentStep.title;
+      stepDesc.textContent = currentStep.desc;
+
+      dots.forEach((dot, index) => {
+        dot.classList.toggle("is-active", index === step);
+        dot.classList.toggle("is-done", index < step);
+      });
+
+      prev.disabled = step === 0;
+      next.disabled = step === 3;
+      next.textContent = step === 3 ? "已完成" : "下一步 →";
+
+      objCard.classList.toggle("is-live", step >= 1);
+      objProps.innerHTML = visibleState.props;
+      objProto.innerHTML = visibleState.proto;
+
+      resultCard.hidden = step !== 3;
+      resultCard.classList.remove("is-override", "is-object-created");
+      if (step === 3) {
+        resultCard.classList.add(data.resultClass);
+        resultBody.innerHTML = data.result;
+      }
+
+      tabs.forEach((tab) => {
+        const active = tab.dataset.case === activeCase;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-pressed", String(active));
+      });
+
+      codePanes.forEach((pane) => {
+        pane.hidden = pane.dataset.case !== activeCase;
+      });
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activeCase = tab.dataset.case;
+        step = 0;
+        renderStep();
+      });
+    });
+
+    prev.addEventListener("click", () => {
+      if (step > 0) {
+        step -= 1;
+        renderStep();
+      }
+    });
+
+    next.addEventListener("click", () => {
+      if (step < 3) {
+        step += 1;
+        renderStep();
+      }
+    });
+
+    renderStep();
+  }
+
+  /* ------------------------------------------------------------
+     5. 课后习题
+     ------------------------------------------------------------ */
+  const quizData = [
+    {
+      id: "q1",
+      level: "basic",
+      levelLabel: "基础",
+      type: "single",
+      typeLabel: "单选",
+      prompt: "下面这段代码的 <code>console.log</code> 输出是什么？",
+      file: "quiz-1.js",
+      code: `const obj = { name: "小明" };
+const parent = Object.getPrototypeOf(obj);
+const root = Object.getPrototypeOf(parent);
+
+console.log(root);`,
+      options: ["<code>Object.prototype</code>", "<code>null</code>", "<code>undefined</code>", "抛出 <code>TypeError</code>"],
+      answer: 1,
+      explain: "<p><code>obj</code> 的原型是 <code>Object.prototype</code>；对 <code>Object.prototype</code> 再取一次原型，得到 <code>null</code>。这就是普通对象原型链的终点。</p>"
+    },
+    {
+      id: "q2",
+      level: "basic",
+      levelLabel: "基础",
+      type: "single",
+      typeLabel: "单选",
+      prompt: "已知下面的代码，哪一项为真？",
+      file: "quiz-2.js",
+      code: `function Person() {}
+const p = new Person();`,
+      options: [
+        '<code>Object.hasOwn(p, "constructor")</code>',
+        "<code>Object.getPrototypeOf(Person) === Person.prototype</code>",
+        "<code>Person.prototype.constructor === Person</code>",
+        "<code>p.__proto__ === Function.prototype</code>"
+      ],
+      answer: 2,
+      explain: "<p>C 成立：默认原型上的 <code>constructor</code> 指回构造函数。A 错，<code>p</code> 自己没有 <code>constructor</code>，它是继承来的；B 错，函数也是对象，<code>Person</code> 的原型是 <code>Function.prototype</code>；D 错，<code>p</code> 的原型是 <code>Person.prototype</code>。</p>"
+    },
+    {
+      id: "q3",
+      level: "basic",
+      levelLabel: "基础",
+      type: "single",
+      typeLabel: "单选",
+      prompt: "关于 <code>__proto__</code>，哪一项正确？",
+      options: [
+        "每个对象都有一个名为 <code>__proto__</code> 的自有属性",
+        "<code>__proto__</code> 是 <code>Object.prototype</code> 上的访问器属性",
+        "所有对象的 <code>__proto__</code> 都一定等于它的 <code>[[Prototype]]</code>",
+        "<code>__proto__</code> 是规范定义的内部槽"
+      ],
+      answer: 1,
+      explain: "<p><code>__proto__</code> 是 <code>Object.prototype</code> 上的访问器属性，普通对象通过继承获得它。它不是内部槽本身；用 <code>Object.create(null)</code> 创建的对象没有它，所以 A、C、D 都不对。</p>"
+    },
+    {
+      id: "q4",
+      level: "mid",
+      levelLabel: "进阶",
+      type: "input",
+      typeLabel: "预测输出",
+      prompt: "下面代码会输出什么？按 <code>console.log</code> 的顺序写出结果。",
+      file: "quiz-4.js",
+      code: `function Foo() {}
+Foo.prototype.x = 1;
+
+const a = new Foo();
+Foo.prototype = { x: 2 };
+const b = new Foo();
+
+console.log(a.x, b.x, a instanceof Foo, b instanceof Foo);`,
+      placeholder: "例如：1 2 true false",
+      hint: "按 <code>console.log</code> 的顺序填写；多个值用空格分隔。",
+      accepted: ["1 2 false true"],
+      explain: "<p><code>a</code> 的 <code>[[Prototype]]</code> 在 <code>new</code> 时就指向了旧的 <code>Foo.prototype</code>，所以仍然读到 <code>x = 1</code>；<code>b</code> 指向后来替换的新对象，读到 <code>x = 2</code>。此时 <code>Foo.prototype</code> 已不在 <code>a</code> 的链上，所以 <code>a instanceof Foo</code> 为 <code>false</code>；<code>b</code> 的链上有新对象，结果为 <code>true</code>。</p>"
+    },
+    {
+      id: "q5",
+      level: "mid",
+      levelLabel: "进阶",
+      type: "input",
+      typeLabel: "预测输出",
+      prompt: "下面代码会输出什么？",
+      file: "quiz-5.js",
+      code: `function Bar() {
+  this.x = 1;
+  return { x: 2 };
+}
+const obj = new Bar();
+console.log(obj.x, obj instanceof Bar);`,
+      placeholder: "例如：1 true",
+      hint: "两个值：数字和布尔值。",
+      accepted: ["2 false"],
+      explain: "<p><code>new Bar()</code> 时，构造函数显式返回了对象 <code>{ x: 2 }</code>，它取代了新建的 <code>this</code>。这个返回对象的原型是 <code>Object.prototype</code>，不是 <code>Bar.prototype</code>，因此 <code>obj instanceof Bar</code> 为 <code>false</code>。</p>"
+    },
+    {
+      id: "q6",
+      level: "mid",
+      levelLabel: "进阶",
+      type: "input",
+      typeLabel: "预测输出",
+      prompt: "下面代码会输出什么？",
+      file: "quiz-6.js",
+      code: `const proto = {
+  _name: "proto",
+  get name() {
+    return this._name;
+  }
+};
+const child = Object.create(proto);
+child._name = "child";
+console.log(child.name);`,
+      placeholder: "填写控制台输出的内容",
+      hint: "只填输出的内容；字符串在控制台里不显示引号。",
+      accepted: ["child"],
+      explain: "<p>getter 定义在 <code>proto</code> 上，但查找的 <strong>receiver</strong> 是 <code>child</code>；因此 getter 里的 <code>this</code> 是 <code>child</code>，<code>this._name</code> 读到字符串 <code>child</code>。</p>"
+    },
+    {
+      id: "q7",
+      level: "mid",
+      levelLabel: "进阶",
+      type: "multi",
+      typeLabel: "多选",
+      prompt: "选出所有为真的等式。",
+      options: [
+        "<code>Object.prototype.__proto__ === null</code>",
+        "<code>Function.prototype.__proto__ === Object.prototype</code>",
+        "<code>Function.__proto__ === Function.prototype</code>",
+        "<code>Object.__proto__ === Object.prototype</code>"
+      ],
+      answer: [0, 1, 2],
+      explain: "<p>A、B、C 都成立。A 是普通原型链的终点；B 因为 <code>Function.prototype</code> 也是一个对象，它的原型是 <code>Object.prototype</code>；C 因为 <code>Function</code> 自己就是一个函数。D 错在：<code>Object</code> 也是函数，所以 <code>Object.__proto__ === Function.prototype</code>。</p>"
+    },
+    {
+      id: "q8",
+      level: "mid",
+      levelLabel: "进阶",
+      type: "single",
+      typeLabel: "单选",
+      prompt: "执行下面的代码后，哪一项为真？",
+      file: "quiz-8.js",
+      code: "const obj = Object.create(null);",
+      options: [
+        '<code>typeof obj.toString === "function"</code>',
+        "<code>obj.__proto__ === null</code>",
+        "<code>Object.getPrototypeOf(obj) === null</code>",
+        '<code>"toString" in obj</code> 为 <code>true</code>'
+      ],
+      answer: 2,
+      explain: "<p><code>Object.create(proto)</code> 会新建一个对象，并把它的 <code>[[Prototype]]</code> 直接设为 <code>proto</code>。传入 <code>null</code> 时，这个槽的值就是 <code>null</code>，所以 <code>Object.getPrototypeOf(obj)</code> 返回 <code>null</code>，原型链在对象自己这里就结束了。注意，这不是说 <code>Object.prototype</code> 等于 <code>null</code>：<code>Object.prototype</code> 仍然是对象，只是它的 <code>[[Prototype]]</code> 也是 <code>null</code>。这个对象没有继承到 <code>toString</code>，也没有继承到 <code>Object.prototype</code> 上的 <code>__proto__</code> 访问器，所以 <code>obj.__proto__</code> 是 <code>undefined</code>，不是 <code>null</code>。</p>"
+    },
+    {
+      id: "q9",
+      level: "hard",
+      levelLabel: "挑战",
+      type: "coding",
+      typeLabel: "编程",
+      title: "手写 myInstanceof",
+      prompt: "实现一个函数 <code>myInstanceof(obj, Ctor)</code>，用原型链判断 <code>obj</code> 是否是 <code>Ctor</code> 的实例。",
+      requirements: [
+        "左侧不是对象或函数（包括 <code>null</code>）时返回 <code>false</code>。",
+        "右侧不是函数时抛出 <code>TypeError</code>；<code>Ctor.prototype</code> 不是对象（包括 <code>null</code>）时也抛出 <code>TypeError</code>。",
+        "沿 <code>Object.getPrototypeOf</code> 一路向上，直到 <code>null</code>；不能直接使用 <code>instanceof</code>。",
+        "不需要处理 <code>Symbol.hasInstance</code>、bound function 等特殊规则。"
+      ],
+      placeholder: "在这里实现 myInstanceof…",
+      solutionFile: "my-instanceof.js",
+      solution: `function myInstanceof(obj, Ctor) {
+  if (typeof Ctor !== "function") {
+    throw new TypeError("Ctor 必须是函数");
+  }
+  if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) {
+    return false;
+  }
+
+  const target = Ctor.prototype;
+  if (target === null || (typeof target !== "object" && typeof target !== "function")) {
+    throw new TypeError("Ctor.prototype 必须是对象");
+  }
+
+  let proto = Object.getPrototypeOf(obj);
+  while (proto !== null) {
+    if (proto === target) return true;
+    proto = Object.getPrototypeOf(proto);
+  }
+  return false;
+}`,
+      solutionNote: "先校验 <code>Ctor</code>，再校验 <code>Ctor.prototype</code>，最后沿链比较。这能对齐原生 <code>instanceof</code> 的多数边界情况；按约定未实现 <code>Symbol.hasInstance</code> 与 bound function 的特殊规则。"
+    },
+    {
+      id: "q10",
+      level: "hard",
+      levelLabel: "挑战",
+      type: "coding",
+      typeLabel: "编程",
+      title: "手写 myNew",
+      prompt: "实现一个函数 <code>myNew(Ctor, ...args)</code>，模拟 <code>new Ctor(...args)</code> 的核心行为。",
+      requirements: [
+        "创建一个新对象，并把它的原型指向 <code>Ctor.prototype</code>；如果 <code>Ctor.prototype</code> 不是对象，则回退到 <code>Object.prototype</code>。",
+        "以新对象为 <code>this</code> 调用 <code>Ctor</code>，并传入 <code>...args</code>。",
+        "如果构造函数返回对象或函数，则返回这个返回值；否则返回新对象。",
+        "只需处理普通构造函数，不必处理 class、箭头函数、bound function、<code>new.target</code> 等边界。"
+      ],
+      placeholder: "在这里实现 myNew…",
+      solutionFile: "my-new.js",
+      solution: `function myNew(Ctor, ...args) {
+  if (typeof Ctor !== "function") {
+    throw new TypeError("Ctor 必须是函数");
+  }
+
+  const proto = Ctor.prototype;
+  const obj = Object.create(
+    proto !== null && (typeof proto === "object" || typeof proto === "function")
+      ? proto
+      : Object.prototype
+  );
+
+  const result = Ctor.apply(obj, args);
+  return result !== null && (typeof result === "object" || typeof result === "function")
+    ? result
+    : obj;
+}`,
+      solutionNote: "用 <code>Object.create</code> 接原型，用 <code>apply</code> 传参并调用构造函数，再按返回值规则决定最终结果。可以再用一个带显式 <code>return { ... }</code> 的构造函数验证第四条分支。"
+    }
+  ];
+
+  const quizState = new Map();
+  const levels = {
+    basic: "badge--basic",
+    mid: "badge--mid",
+    hard: "badge--hard"
+  };
+
+  function normalizeAnswer(value) {
+    return String(value)
+      .trim()
+      .toLowerCase()
+      .replace(/[“”"'`]/g, "")
+      .replace(/[，,]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function quizCodeBlock(code, file) {
+    return `<div class="codeblock"><div class="code-head"><span class="code-file">${escapeHTML(file)}</span><button class="copy-btn" type="button">复制</button></div><pre><code>${escapeHTML(code)}</code></pre></div>`;
+  }
+
+  function renderQuiz() {
+    const list = $("#quizList");
+    if (!list) {
+      return;
+    }
+
+    list.innerHTML = quizData.map((question, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      const meta = `<div class="quiz-meta">
+        <span class="q-index">Q${number}</span>
+        <span class="badge ${levels[question.level]}">${question.levelLabel}</span>
+        <span class="badge badge--type">${question.typeLabel}</span>
+        <span class="q-state">未作答</span>
+      </div>`;
+
+      let body = "";
+      if (question.type === "coding" && question.title) {
+        body += `<h4 class="coding-title">${question.title}</h4>`;
+      }
+      body += `<p class="quiz-q">${question.prompt}</p>`;
+
+      if (question.code) {
+        body += quizCodeBlock(question.code, question.file);
+      }
+
+      if (question.requirements) {
+        body += `<ul class="req-list">${question.requirements.map((item) => `<li>${item}</li>`).join("")}</ul>`;
+      }
+
+      if (question.type === "single" || question.type === "multi") {
+        const inputType = question.type === "single" ? "radio" : "checkbox";
+        body += `<fieldset class="options">
+          <legend class="sr-only">选择答案</legend>
+          ${question.options.map((option, optionIndex) => `<label class="option" data-option="${optionIndex}">
+            <input type="${inputType}" name="${question.id}" value="${optionIndex}">
+            <span class="option-text">${option}</span>
+          </label>`).join("")}
+        </fieldset>
+        <div class="quiz-actions"><button class="quiz-btn" type="button" data-action="submit">提交答案</button></div>`;
+      } else if (question.type === "input") {
+        body += `<div class="input-wrap">
+          <input class="answer-input" type="text" id="input-${question.id}" autocomplete="off" spellcheck="false" placeholder="${escapeHTML(question.placeholder)}" aria-label="填写输出结果">
+          <button class="quiz-btn" type="button" data-action="submit">提交答案</button>
+        </div>
+        <p class="answer-hint">${question.hint || "按 console.log 的顺序填写输出；多个值用空格分隔。"}</p>`;
+      } else if (question.type === "coding") {
+        body += `<textarea class="quiz-textarea" id="code-${question.id}" spellcheck="false" placeholder="${escapeHTML(question.placeholder)}" aria-label="编写 ${escapeHTML(question.title)} 的代码"></textarea>
+        <div class="quiz-actions"><button class="quiz-btn quiz-btn--ghost" type="button" data-action="reveal">查看参考答案</button></div>
+        <div class="solution-panel" id="solution-${question.id}" hidden>
+          ${quizCodeBlock(question.solution, question.solutionFile)}
+          <p class="solution-note">${question.solutionNote}</p>
+        </div>`;
+      }
+
+      body += '<div class="quiz-feedback" hidden aria-live="polite"></div>';
+
+      return `<article class="quiz-card" data-id="${question.id}">${meta}${body}</article>`;
+    }).join("");
+  }
+
+  function updateQuizDashboard() {
+    const autoQuestions = quizData.filter((question) => question.type !== "coding");
+    const total = autoQuestions.length;
+    const correct = autoQuestions.filter((question) => quizState.get(question.id) === "correct").length;
+    const attempted = autoQuestions.filter((question) => quizState.has(question.id)).length;
+    const remaining = total - correct;
+
+    $("#quizScore").textContent = String(correct);
+    $("#quizBar").style.width = `${(correct / total) * 100}%`;
+
+    const remainEl = $("#quizRemain");
+    if (correct === total) {
+      remainEl.textContent = "客观题全部答对";
+    } else if (attempted === 0) {
+      remainEl.textContent = `还有 ${total} 道客观题未完成`;
+    } else {
+      remainEl.textContent = `已作答 ${attempted} 道，还有 ${remaining} 道待攻克`;
+    }
+
+    const summaryTitle = $("#quizSummaryTitle");
+    const summaryText = $("#quizSummaryText");
+
+    if (correct === total) {
+      summaryTitle.textContent = "客观题全对，接下来把两道编程题写一遍";
+      summaryText.innerHTML = "如果第 9、10 题也能不查资料写出来，这条原型链就算真正走通了。";
+    } else if (attempted === 0) {
+      summaryTitle.textContent = "做完客观题后，这里会给出反馈";
+      summaryText.innerHTML = "现在还没有作答记录。选好答案、点“提交答案”，就能看到对错与解析。";
+    } else if (correct >= total - 2) {
+      summaryTitle.textContent = "很稳，只差最后几块拼图";
+      summaryText.innerHTML = `目前已答对 ${correct} / ${total} 道，还有 ${remaining} 道待攻克。回看错题对应的章节，修改后再提交一次。`;
+    } else if (correct >= 4) {
+      summaryTitle.textContent = "框架已经有了，继续补齐细节";
+      summaryText.innerHTML = `目前答对 ${correct} / ${total} 道。建议重点看第 02–04 节的关系图，尤其是 <code>new</code> 的返回规则与原型替换。`;
+    } else {
+      summaryTitle.textContent = "别急着背结论，先把关系图重新画一遍";
+      summaryText.innerHTML = `目前答对 ${correct} / ${total} 道。建议回到第 01–03 节，亲手走一遍属性查找和 <code>new</code> 的四步，再回来重试。`;
+    }
+  }
+
+  function showFeedback(feedback, tone, html) {
+    if (!feedback) {
+      return;
+    }
+    feedback.hidden = false;
+    feedback.classList.remove("is-correct", "is-wrong");
+    if (tone === "correct" || tone === "wrong") {
+      feedback.classList.add(`is-${tone}`);
+    }
+    feedback.innerHTML = html;
+  }
+
+  function setStateLabel(card, text) {
+    const label = $(".q-state", card);
+    if (label) {
+      label.textContent = text;
+    }
+  }
+
+  function markOptions(card, question, correct) {
+    const answers = Array.isArray(question.answer) ? question.answer : [question.answer];
+
+    $$(".option", card).forEach((label) => {
+      const optionIndex = Number(label.dataset.option);
+      const input = $("input", label);
+      const isAnswer = answers.includes(optionIndex);
+      const isChecked = Boolean(input && input.checked);
+
+      label.classList.toggle("is-selected", isChecked);
+      label.classList.remove("is-correct", "is-wrong");
+
+      if (isAnswer) {
+        label.classList.add("is-correct");
+      } else if (!correct && isChecked) {
+        label.classList.add("is-wrong");
+      }
+    });
+  }
+
+  function lockCorrectCard(card) {
+    $$("input, textarea", card).forEach((field) => {
+      field.disabled = true;
+    });
+    $$('button[data-action="submit"]', card).forEach((button) => {
+      button.disabled = true;
+      button.textContent = "已提交";
+    });
+  }
+
+  function submitAnswer(question, card) {
+    if (card.classList.contains("is-correct")) {
+      return;
+    }
+
+    const feedback = $(".quiz-feedback", card);
+    let correct = false;
+    let selectedValues = [];
+
+    if (question.type === "single" || question.type === "multi") {
+      const checkedInputs = $$("input:checked", card);
+      if (checkedInputs.length === 0) {
+        showFeedback(feedback, "neutral", "<p>先选择至少一个选项，再提交。</p>");
+        return;
+      }
+
+      selectedValues = checkedInputs.map((input) => Number(input.value)).sort((a, b) => a - b);
+
+      if (question.type === "single") {
+        correct = selectedValues.length === 1 && selectedValues[0] === question.answer;
+      } else {
+        const expected = question.answer.slice().sort((a, b) => a - b);
+        correct = selectedValues.length === expected.length && selectedValues.every((value, index) => value === expected[index]);
+      }
+
+      markOptions(card, question, correct);
+    } else if (question.type === "input") {
+      const input = $(".answer-input", card);
+      const value = input.value.trim();
+      if (!value) {
+        showFeedback(feedback, "neutral", "<p>先写出你的答案，再提交。</p>");
+        input.focus();
+        return;
+      }
+
+      input.classList.remove("is-correct", "is-wrong");
+      correct = question.accepted.map(normalizeAnswer).includes(normalizeAnswer(value));
+      input.classList.add(correct ? "is-correct" : "is-wrong");
+    }
+
+    if (correct) {
+      card.classList.remove("is-wrong");
+      card.classList.add("is-correct");
+      quizState.set(question.id, "correct");
+      setStateLabel(card, "已答对");
+      lockCorrectCard(card);
+      showFeedback(feedback, "correct", `<p><strong>答对了。</strong></p>${question.explain}`);
+    } else {
+      card.classList.remove("is-correct");
+      card.classList.add("is-wrong");
+      quizState.set(question.id, "wrong");
+      setStateLabel(card, "待订正");
+      showFeedback(feedback, "wrong", `<p><strong>还差一点。</strong>修改后可以再次提交。</p>${question.explain}`);
+    }
+
+    updateQuizDashboard();
+  }
+
+  function clearSelectionMarks(card) {
+    if (card.classList.contains("is-correct")) {
+      return;
+    }
+    card.classList.remove("is-wrong");
+    $$(".option", card).forEach((label) => {
+      label.classList.remove("is-correct", "is-wrong");
+      const input = $("input", label);
+      if (input) {
+        label.classList.toggle("is-selected", input.checked);
+      }
+    });
+    const textInput = $(".answer-input", card);
+    if (textInput) {
+      textInput.classList.remove("is-correct", "is-wrong");
+    }
+    setStateLabel(card, quizState.has(card.dataset.id) ? "待重新提交" : "未作答");
+  }
+
+  function initQuiz() {
+    const list = $("#quizList");
+    const reset = $("#quizReset");
+    if (!list) {
+      return;
+    }
+
+    list.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button) {
+        return;
+      }
+
+      const card = button.closest(".quiz-card");
+      const question = card ? quizData.find((item) => item.id === card.dataset.id) : null;
+      if (!card || !question) {
+        return;
+      }
+
+      if (button.dataset.action === "submit") {
+        submitAnswer(question, card);
+      }
+
+      if (button.dataset.action === "reveal") {
+        const panel = $(`.solution-panel`, card);
+        if (!panel) {
+          return;
+        }
+        const willShow = panel.hidden;
+        panel.hidden = !willShow;
+        button.textContent = willShow ? "收起参考答案" : "查看参考答案";
+        if (willShow) {
+          setStateLabel(card, "已看参考");
+        } else {
+          setStateLabel(card, "未作答");
+        }
+      }
+    });
+
+    list.addEventListener("change", (event) => {
+      const card = event.target.closest(".quiz-card");
+      if (!card) {
+        return;
+      }
+      clearSelectionMarks(card);
+    });
+
+    list.addEventListener("input", (event) => {
+      const card = event.target.closest(".quiz-card");
+      if (!card) {
+        return;
+      }
+      clearSelectionMarks(card);
+    });
+
+    list.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !event.target.matches(".answer-input")) {
+        return;
+      }
+      const card = event.target.closest(".quiz-card");
+      const button = card ? $('button[data-action="submit"]', card) : null;
+      if (button && !button.disabled) {
+        event.preventDefault();
+        button.click();
+      }
+    });
+
+    if (reset) {
+      reset.addEventListener("click", () => {
+        quizState.clear();
+        renderQuiz();
+        highlightAll();
+        updateQuizDashboard();
+        const listTop = list.getBoundingClientRect().top + window.scrollY - 110;
+        window.scrollTo({ top: Math.max(0, listTop), behavior: reduceMotion ? "auto" : "smooth" });
+      });
+    }
+
+    renderQuiz();
+    updateQuizDashboard();
+  }
+
+  initChrome();
+  initLookupLab();
+  initNewLab();
+  initQuiz();
+  highlightAll();
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Explore
 
-个人小项目的静态门户：一个仓库、一个首页、每个项目一个独立子站。当前收录北京旅行项目（故宫导览 + 恭王府笔记）和知识文档库（HTTP 协议演进史、JavaScript 原型链与垃圾回收），后续可直接在 `projects/` 下增加教育、游戏等纯 JS 项目。
+个人小项目的静态门户：一个仓库、一个首页、每个项目一个独立子站。当前收录北京旅行项目（故宫导览 + 恭王府笔记）和知识文档库（HTTP 协议演进史、JavaScript 原型链与垃圾回收等），后续可直接在 `projects/` 下增加教育、游戏等纯 JS 项目。
 
 - 线上地址：<https://ch4osho.github.io/explore/>
 - 技术栈：Vite 5 + 原生 JS，无后端，托管在 GitHub Pages
@@ -38,7 +38,8 @@ npm run preview  # 本地预览构建产物
 │     ├─ style.css             # 列表页样式
 │     ├─ main.js               # 列表渲染与分类筛选
 │     ├─ http-evolution.html   # HTTP 协议演进史
-│     └─ js-prototype-gc-review.html  # 原型链与垃圾回收
+│     ├─ js-prototype-gc-review.html  # 原型链与垃圾回收
+│     └─ js-prototype-chain-review.html  # JavaScript 原型链课程
 ├─ public/                     # 站点级公共静态资源（如 favicon）
 ├─ vite.config.js              # 多页面入口自动发现 + 本地开发接口
 └─ .github/workflows/deploy.yml
