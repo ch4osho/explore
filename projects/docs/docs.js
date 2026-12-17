@@ -38,4 +38,14 @@ export const docs = [
     category: '前端',
     tags: ['JavaScript', '原型链', '课程'],
   },
+  {
+    id: 'browser-internals',
+    file: 'browser-internals.html',
+    title: '深入浏览器机制',
+    subtitle: '一次点击之后，浏览器到底做了什么？',
+    summary:
+      '从事件循环、V8 执行、HTML/CSS 渲染管线到 Chromium 的进程与 IPC，沿着一次点击由浅入深拆解浏览器机制。',
+    category: '前端',
+    tags: ['浏览器', '事件循环', '渲染', '进程通信'],
+  },
 ]

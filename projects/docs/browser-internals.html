@@ -1,0 +1,2641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="description" content="从事件循环、V8 执行、HTML/CSS 渲染管线到 Chromium 的进程与 IPC，沿着一次点击由浅入深地拆解浏览器机制。">
+<title>一次点击之后，浏览器到底做了什么？ · 深入浏览器机制</title>
+<style>
+/* ============================================================
+   00. Tokens & base
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#f2efe7;
+  --paper-deep:#e9e2d5;
+  --surface:#fffdf8;
+  --surface-2:#f8f4ea;
+  --surface-3:#f1e9da;
+  --ink:#17211d;
+  --ink-2:#34423c;
+  --muted:#5e6b64;
+  --faint:#748078;
+  --line:#d8cfbd;
+  --line-soft:#e7dfd0;
+  --line-strong:#c7bca5;
+  --teal:#0b6b61;
+  --teal-deep:#074d46;
+  --teal-soft:#dfeee9;
+  --teal-line:#b7d6cc;
+  --blue:#2b5d99;
+  --blue-soft:#e7eff8;
+  --blue-line:#c8d8eb;
+  --amber:#a86f12;
+  --amber-deep:#7d520b;
+  --amber-soft:#f6ead0;
+  --amber-line:#e5d2ab;
+  --red:#c04a33;
+  --red-deep:#9c3624;
+  --red-soft:#f8e4de;
+  --red-line:#eabfb2;
+  --violet:#69529e;
+  --code-bg:#0f1b18;
+  --code-head:#0b1512;
+  --code-line:#22352f;
+  --shadow-sm:0 1px 2px rgba(23,33,29,.04),0 10px 26px -20px rgba(23,33,29,.3);
+  --shadow-md:0 2px 4px rgba(23,33,29,.04),0 28px 60px -40px rgba(23,33,29,.4);
+  --radius:18px;
+  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+  --mono:"Cascadia Code","SFMono-Regular","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+}
+html{
+  scroll-behavior:smooth;
+  scroll-padding-top:92px;
+  -webkit-text-size-adjust:100%;
+}
+body{
+  margin:0;
+  min-width:320px;
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.82;
+  background:
+    radial-gradient(1000px 620px at 102% -4%, rgba(192,74,51,.07), transparent 60%),
+    radial-gradient(860px 560px at -12% 22%, rgba(11,107,97,.07), transparent 56%),
+    var(--paper);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow-x:hidden;
+}
+::selection{background:rgba(11,107,97,.2);color:#0b1714}
+[hidden]{display:none!important}
+h1,h2,h3,h4{color:var(--ink);margin-top:0}
+h1,h2,h3{font-family:var(--serif)}
+p{margin:0 0 1.05em}
+a{color:var(--teal-deep)}
+strong{font-weight:700;color:var(--ink)}
+ul,ol{margin-top:0}
+button{font:inherit}
+code{
+  font-family:var(--mono);
+  font-size:.86em;
+  color:var(--red-deep);
+  background:rgba(192,74,51,.075);
+  border:1px solid rgba(156,54,36,.13);
+  border-radius:5px;
+  padding:.08em .36em;
+  overflow-wrap:anywhere;
+}
+:focus-visible{outline:3px solid rgba(43,93,153,.45);outline-offset:3px;border-radius:5px}
+.nowrap{white-space:nowrap}
+.sr-only{
+  position:absolute!important;width:1px!important;height:1px!important;
+  padding:0!important;margin:-1px!important;overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
+}
+.skip-link{
+  position:fixed;left:16px;top:-80px;z-index:200;
+  background:var(--ink);color:var(--paper);
+  padding:10px 16px;border-radius:8px;text-decoration:none;
+  transition:top .2s;
+}
+.skip-link:focus{top:12px}
+
+/* ============================================================
+   01. Chrome: progress, top bar, TOC, footer, to-top
+   ============================================================ */
+.scroll-progress{position:fixed;inset:0 0 auto 0;height:3px;z-index:130;background:transparent;pointer-events:none}
+.scroll-progress span{
+  display:block;height:100%;width:100%;
+  transform:scaleX(0);transform-origin:0 50%;
+  background:linear-gradient(90deg,var(--teal),#4da996 52%,var(--amber));
+  transition:transform .08s linear;
+}
+.topbar{
+  position:sticky;top:0;z-index:120;
+  background:rgba(242,239,231,.9);
+  border-bottom:1px solid rgba(216,207,189,.72);
+  -webkit-backdrop-filter:blur(14px) saturate(1.2);
+  backdrop-filter:blur(14px) saturate(1.2);
+}
+.topbar-inner{
+  width:min(1180px,calc(100% - 56px));min-height:68px;margin-inline:auto;
+  display:flex;align-items:center;gap:18px;
+}
+.brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;flex:0 0 auto}
+.brand-seal{
+  width:36px;height:36px;display:grid;place-items:center;border-radius:8px;
+  background:linear-gradient(145deg,var(--teal),#084e47);color:#f4fbf7;
+  font-family:var(--serif);font-size:19px;font-weight:700;line-height:1;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 6px 14px -8px rgba(7,77,70,.8);
+  transform:rotate(-3deg);
+}
+.brand-text{display:flex;flex-direction:column;line-height:1.2}
+.brand-text strong{font-family:var(--serif);font-size:1.05rem;letter-spacing:.05em}
+.brand-text small{font-family:var(--mono);font-size:.53rem;letter-spacing:.1em;color:var(--faint);text-transform:uppercase}
+.topnav{display:flex;align-items:center;gap:2px;margin-left:auto;flex-wrap:wrap}
+.topnav a{
+  padding:7px 10px;border-radius:8px;color:var(--muted);font-size:.79rem;text-decoration:none;
+  transition:background .18s,color .18s;
+}
+.topnav a:hover{background:rgba(255,253,248,.8);color:var(--ink)}
+.topnav a.is-active{color:var(--teal-deep);background:var(--teal-soft);font-weight:600}
+.topbar-links{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.topbar-docs{
+  padding:7px 11px;border:1px solid var(--line);border-radius:999px;
+  color:var(--muted);font-size:.73rem;text-decoration:none;background:rgba(255,253,248,.5);
+}
+.topbar-docs:hover{color:var(--teal-deep);border-color:var(--teal-line)}
+.topbar-cta{
+  padding:8px 14px;border-radius:999px;background:var(--teal-deep);color:#f6fbf8;
+  font-size:.76rem;text-decoration:none;font-weight:600;
+  box-shadow:0 8px 18px -12px rgba(7,77,70,.85);
+}
+.topbar-cta:hover{background:#063f39}
+
+/* ============================================================
+   02. Hero
+   ============================================================ */
+.hero{
+  position:relative;isolation:isolate;overflow:hidden;
+  background:#0a1512;color:#e9f1ed;
+  padding:82px 0 76px;
+}
+.hero::before{
+  content:"";position:absolute;inset:0;z-index:-2;
+  background-image:
+    linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+  background-size:52px 52px;
+  -webkit-mask-image:radial-gradient(ellipse 88% 78% at 56% 36%, #000 30%, transparent 80%);
+  mask-image:radial-gradient(ellipse 88% 78% at 56% 36%, #000 30%, transparent 80%);
+}
+.hero::after{
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:
+    radial-gradient(620px 380px at 86% 12%, rgba(43,93,153,.42), transparent 68%),
+    radial-gradient(640px 400px at 12% 92%, rgba(11,107,97,.42), transparent 68%),
+    radial-gradient(420px 300px at 58% 0%, rgba(168,111,18,.17), transparent 70%);
+}
+.hero-inner{
+  width:min(1180px,calc(100% - 56px));margin-inline:auto;
+  display:grid;grid-template-columns:minmax(0,1.18fr) minmax(300px,.82fr);
+  gap:44px;align-items:center;position:relative;z-index:1;
+}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:9px;margin:0 0 20px;
+  font-family:var(--mono);font-size:.68rem;font-weight:600;letter-spacing:.15em;
+  text-transform:uppercase;color:#9cc6bb;
+  border:1px solid rgba(255,255,255,.14);border-radius:999px;
+  background:rgba(255,255,255,.045);padding:7px 12px;
+}
+.eyebrow .dot{width:6px;height:6px;border-radius:50%;background:#55d4b8;box-shadow:0 0 0 4px rgba(85,212,184,.13)}
+.hero h1{
+  margin:0 0 20px;max-width:780px;
+  color:#f5fbf7;font-size:clamp(2.25rem,4.6vw,3.85rem);
+  line-height:1.12;letter-spacing:-.035em;font-weight:800;
+}
+.grad{
+  background:linear-gradient(100deg,#8fd9c7 0%,#8ab8e8 48%,#e4bd7e 100%);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent;
+}
+.hero-lead{max-width:660px;margin:0 0 14px;color:#c8d9d2;font-size:clamp(1rem,1.5vw,1.12rem);line-height:1.86}
+.hero-sub{max-width:640px;margin:0;color:#90a9a0;font-size:.94rem;line-height:1.85}
+.hero-sub strong{color:#dbeae3}
+.hero code{color:#efd6b0;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.11)}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:11px 18px;border-radius:999px;border:1px solid transparent;
+  font-size:.86rem;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer;
+  transition:transform .18s,background .18s,border-color .18s,color .18s,box-shadow .18s;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:linear-gradient(135deg,#128577,#085a51);color:#f3fbf8;box-shadow:0 14px 28px -16px rgba(4,48,43,.9)}
+.btn-primary:hover{background:linear-gradient(135deg,#0f766a,#06463f)}
+.btn-ghost{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.045);color:#dfece7}
+.btn-ghost:hover{border-color:rgba(255,255,255,.34);background:rgba(255,255,255,.08)}
+.hero-meta{list-style:none;display:flex;flex-wrap:wrap;gap:8px 20px;padding:0;margin:26px 0 0;color:#8fa79f;font-size:.76rem}
+.hero-meta li{display:flex;align-items:center;gap:7px}
+.hero-meta li::before{content:'';width:5px;height:5px;border-radius:50%;background:#3fb7a2}
+.hero-art{display:flex;justify-content:flex-end}
+.frame-card{
+  width:min(100%,430px);overflow:hidden;
+  border:1px solid rgba(255,255,255,.13);border-radius:18px;
+  background:rgba(11,25,21,.78);
+  box-shadow:0 34px 90px -34px rgba(0,0,0,.95);
+  transform:rotate(-1.1deg);
+}
+.frame-head{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.045);
+  font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;color:#8fa69e;
+}
+.frame-dots{display:flex;gap:5px}
+.frame-dots i{width:7px;height:7px;border-radius:50%;background:#39534a}
+.frame-body{padding:20px 14px;display:flex;flex-direction:column;gap:10px}
+.flow-row{display:flex;align-items:center;justify-content:center;gap:8px}
+.flow-row--center{justify-content:center}
+.flow-arrow{color:#4b8e7f;font-size:1rem;line-height:1}
+.proc-node{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:114px;padding:9px 12px;border-radius:11px;text-align:center;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.045);
+  font-family:var(--mono);font-size:.72rem;color:#e4f0eb;
+}
+.proc-node small{display:block;margin-top:2px;font-size:.55rem;color:#8da59d;letter-spacing:0}
+.proc-node--browser{border-color:rgba(133,190,236,.36);background:rgba(58,118,168,.2)}
+.proc-node--network{border-color:rgba(228,189,126,.32);background:rgba(168,111,18,.16)}
+.proc-node--renderer{border-color:rgba(85,212,184,.35);background:rgba(11,107,97,.23)}
+.proc-node--compositor{border-color:rgba(150,128,219,.35);background:rgba(105,82,158,.2)}
+.proc-node--gpu{border-color:rgba(225,126,103,.32);background:rgba(192,74,51,.16)}
+.frame-foot{
+  padding:11px 16px;border-top:1px solid rgba(255,255,255,.08);
+  font-family:var(--mono);font-size:.6rem;letter-spacing:.04em;color:#91a9a0;
+}
+
+/* ============================================================
+   03. Route
+   ============================================================ */
+.route{
+  padding:58px 0 14px;
+  border-bottom:1px solid var(--line-soft);
+  background:linear-gradient(180deg,rgba(255,253,248,.62),rgba(242,239,231,0));
+}
+.route-inner{width:min(1180px,calc(100% - 56px));margin-inline:auto}
+.route-head{display:flex;align-items:flex-end;justify-content:space-between;gap:30px;margin-bottom:22px}
+.route-kicker{margin:0 0 7px;font-family:var(--mono);font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;color:var(--teal-deep)}
+.route-head h2{margin:0;font-family:var(--serif);font-size:clamp(1.5rem,2.8vw,1.95rem);line-height:1.35}
+.route-head>p{max-width:350px;margin:0;color:var(--muted);font-size:.84rem;line-height:1.8}
+.route-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.route-card{
+  display:flex;flex-direction:column;gap:9px;padding:17px;
+  border:1px solid var(--line);border-radius:14px;text-decoration:none;
+  background:linear-gradient(180deg,rgba(255,253,248,.9),rgba(248,244,234,.62));
+  box-shadow:0 8px 22px -20px rgba(23,33,29,.35);
+  transition:transform .2s,border-color .2s,box-shadow .2s;
+}
+.route-card:hover{transform:translateY(-3px);border-color:var(--teal-line);box-shadow:0 16px 34px -24px rgba(7,77,70,.55)}
+.route-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.route-num{font-family:var(--mono);font-size:.58rem;letter-spacing:.07em;color:var(--muted)}
+.level-meter{display:flex;gap:3px}
+.level-meter i{width:4px;height:10px;border-radius:99px;background:var(--line-strong)}
+.level-meter i.on{background:var(--teal)}
+.route-card h3{margin:0;font-family:var(--serif);font-size:1.04rem;line-height:1.4}
+.route-card p{margin:0;color:var(--muted);font-size:.79rem;line-height:1.75}
+.route-go{margin-top:auto;padding-top:2px;font-family:var(--mono);font-size:.64rem;color:var(--teal-deep)}
+
+/* ============================================================
+   04. Shell, TOC, chapters, prose
+   ============================================================ */
+.shell{
+  display:grid;grid-template-columns:225px minmax(0,1fr);gap:42px;
+  width:min(1180px,calc(100% - 56px));margin-inline:auto;
+  align-items:start;padding:14px 0 96px;
+}
+.toc{position:sticky;top:94px;padding:22px 0;font-size:.82rem}
+.toc-title{margin:0 0 10px;font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:1px;border-left:1px solid var(--line)}
+.toc a{
+  display:flex;gap:9px;padding:7px 10px 7px 13px;margin-left:-1px;
+  border-left:2px solid transparent;color:var(--muted);
+  text-decoration:none;line-height:1.45;transition:color .18s,border-color .18s,background .18s;
+}
+.toc a:hover{color:var(--ink);background:rgba(255,253,248,.5)}
+.toc a.is-active{color:var(--ink);border-left-color:var(--teal);font-weight:600;background:rgba(223,238,233,.38)}
+.toc .idx{flex:0 0 auto;margin-top:.18em;font-family:var(--mono);font-size:.6rem;color:var(--faint)}
+.toc-tip{
+  margin-top:18px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;
+  background:rgba(255,253,248,.6);font-size:.74rem;line-height:1.72;color:var(--muted);
+}
+.toc-tip strong{display:block;margin-bottom:4px;color:var(--ink);font-size:.78rem}
+.toc-back{display:inline-block;margin-top:16px;color:var(--teal-deep);font-size:.76rem;text-decoration:none}
+.toc-back:hover{text-decoration:underline}
+.content{min-width:0}
+.mobile-toc{
+  display:none;margin:0 0 22px;padding:12px 14px;
+  border:1px solid var(--line);border-radius:12px;background:rgba(255,253,248,.68);
+}
+.mobile-toc summary{cursor:pointer;font-size:.82rem;color:var(--ink-2)}
+.mobile-toc ol{margin:10px 0 0;padding-left:1.2em;font-size:.8rem;line-height:1.7}
+.mobile-toc li{margin:.25em 0}
+.mobile-toc a{color:var(--ink-soft);text-decoration:none}
+.chapter{padding:62px 0;border-bottom:1px solid var(--line-soft)}
+.chapter:first-of-type{padding-top:32px}
+.chapter:last-of-type{border-bottom:0;padding-bottom:18px}
+.chapter-head{position:relative;padding-right:36px;margin-bottom:24px}
+.chapter-label{margin:0 0 10px;font-family:var(--mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal-deep)}
+.chapter-label span{margin-left:6px;letter-spacing:.04em;text-transform:none;color:var(--muted)}
+.chapter-ghost{
+  position:absolute;right:-4px;top:-36px;pointer-events:none;user-select:none;
+  font-family:var(--serif);font-size:7rem;line-height:1;color:var(--ink);opacity:.055;
+}
+.chapter h2{
+  position:relative;margin:0 0 13px;
+  font-size:clamp(1.7rem,3.1vw,2.32rem);line-height:1.28;letter-spacing:-.01em;
+}
+.chapter .lead{max-width:790px;margin:0;color:var(--ink-2);font-size:1rem;line-height:1.86}
+.prose{max-width:840px}
+.prose h3{margin:2.1em 0 .62em;font-family:var(--serif);font-size:1.3rem;line-height:1.4}
+.prose h4{margin:1.6em 0 .5em;font-size:1rem;line-height:1.5}
+.prose p{margin:0 0 1.02em}
+.prose a{color:var(--teal-deep);text-underline-offset:3px}
+.prose ul,.prose ol{margin:0 0 1.1em;padding-left:1.35em}
+.prose li{margin:.34em 0}
+.prose li::marker{color:var(--teal)}
+.prose strong{color:var(--ink);font-weight:700}
+.prose hr{margin:2em 0;border:0;border-top:1px dashed var(--line)}
+
+/* ============================================================
+   05. Callouts, metaphor, code, tables
+   ============================================================ */
+.callout{
+  margin:1.4em 0;padding:14px 16px;
+  border-left:3px solid var(--teal);border-radius:0 12px 12px 0;
+  background:var(--teal-soft);color:var(--ink-2);
+  font-size:.88rem;line-height:1.8;
+}
+.callout p{margin:0}
+.callout p+p{margin-top:.45em}
+.callout>strong:first-child,.callout-label{
+  display:block;margin-bottom:3px;font-family:var(--sans);font-size:.84rem;color:var(--ink);
+}
+.callout--warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout--danger{border-left-color:var(--red);background:var(--red-soft)}
+.callout code{background:rgba(255,255,255,.42)}
+.metaphor{
+  display:flex;gap:13px;margin:1.4em 0;padding:15px 16px;
+  border:1px dashed var(--line-strong);border-radius:14px;
+  background:rgba(255,253,248,.48);
+}
+.metaphor-mark{
+  flex:0 0 auto;width:31px;height:31px;display:grid;place-items:center;
+  border-radius:8px;background:var(--red);color:#fff6ed;
+  font-family:var(--serif);font-size:1rem;font-weight:700;transform:rotate(-2deg);
+}
+.metaphor-label{display:block;margin-bottom:3px;font-family:var(--mono);font-size:.6rem;letter-spacing:.08em;color:var(--red-deep)}
+.metaphor p{margin:0;font-size:.86rem;line-height:1.78;color:var(--ink-2)}
+.codeblock{
+  margin:1.2em 0 1.5em;overflow:hidden;border-radius:14px;
+  border:1px solid rgba(15,27,24,.85);background:var(--code-bg);
+  box-shadow:var(--shadow-sm);
+}
+.code-head{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:9px 14px;border-bottom:1px solid var(--code-line);
+  background:var(--code-head);font-family:var(--mono);font-size:.64rem;color:#8ea69e;
+}
+.code-file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.copy-btn{
+  flex:0 0 auto;border:1px solid rgba(255,255,255,.14);border-radius:999px;
+  background:transparent;color:#b9cec4;padding:3px 10px;
+  font-family:var(--mono);font-size:.6rem;cursor:pointer;transition:background .18s,border-color .18s,color .18s;
+}
+.copy-btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.3);color:#fff}
+.copy-btn.is-copied{color:#8fe0c7;border-color:rgba(143,224,199,.4)}
+.codeblock pre{
+  margin:0;padding:15px 18px;overflow:auto;
+  font-family:var(--mono);font-size:.79rem;line-height:1.75;
+  color:#d9e6e0;white-space:pre;tab-size:2;
+}
+.codeblock code{font-family:inherit;font-size:inherit;color:inherit;background:none;border:0;padding:0;white-space:inherit}
+.tok-kw{color:#f1a96f}
+.tok-str{color:#a9d88e}
+.tok-com{color:#6e8980;font-style:italic}
+.tok-num{color:#e7c27b}
+.tok-builtin{color:#8fc4e8}
+.tok-call{color:#e8e4c9}
+.table-wrap{
+  margin:1.2em 0 1.4em;overflow-x:auto;
+  border:1px solid var(--line);border-radius:13px;background:rgba(255,253,248,.55);
+}
+.table-wrap table{width:100%;border-collapse:collapse;min-width:560px;font-size:.84rem}
+.table-wrap th,.table-wrap td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line-soft)}
+.table-wrap th{background:rgba(233,226,213,.45);color:var(--ink-2);font-size:.72rem;font-weight:600;white-space:nowrap}
+.table-wrap tr:last-child td{border-bottom:0}
+.table-wrap td{color:var(--muted);line-height:1.75}
+.table-wrap td strong{color:var(--ink)}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px;margin:1.3em 0}
+.info-card{
+  padding:14px 15px;border:1px solid var(--line);border-radius:14px;
+  background:linear-gradient(180deg,rgba(255,253,248,.8),rgba(248,244,234,.55));
+}
+.info-card .num{display:block;margin-bottom:5px;font-family:var(--mono);font-size:.6rem;letter-spacing:.06em;color:var(--teal-deep)}
+.info-card h4{margin:0 0 5px;font-family:var(--serif);font-size:1rem;line-height:1.4}
+.info-card p{margin:0;font-size:.79rem;line-height:1.72;color:var(--muted)}
+
+/* ============================================================
+   06. Interactive labs
+   ============================================================ */
+.lab{
+  margin:1.6em 0 1.9em;padding:19px;
+  border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(180deg,rgba(255,253,248,.93),rgba(248,244,234,.76));
+  box-shadow:var(--shadow-sm);
+}
+.lab-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:15px}
+.lab-kicker{margin:0 0 5px;font-family:var(--mono);font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;color:var(--teal-deep)}
+.lab-head h3{margin:0 0 4px;font-family:var(--serif);font-size:1.16rem;line-height:1.4}
+.lab-sub{max-width:610px;margin:0;color:var(--muted);font-size:.8rem;line-height:1.7}
+.lab-code-tag{
+  flex:0 0 auto;padding:4px 10px;border:1px solid var(--line);border-radius:999px;
+  font-family:var(--mono);font-size:.58rem;color:var(--muted);white-space:nowrap;
+}
+.lab-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.lab-btn{
+  padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;
+  background:rgba(255,253,248,.72);color:var(--ink-2);
+  font-size:.74rem;line-height:1.4;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s,transform .18s;
+}
+.lab-btn:hover:not(:disabled){background:var(--surface);border-color:var(--teal-line);color:var(--teal-deep);transform:translateY(-1px)}
+.lab-btn:disabled{opacity:.34;cursor:not-allowed}
+.lab-btn--primary{background:var(--teal-deep);border-color:var(--teal-deep);color:#f5fbf8}
+.lab-btn--primary:hover:not(:disabled){background:#063f39;border-color:#063f39;color:#fff}
+.lab-step{margin-left:auto;font-family:var(--mono);font-size:.62rem;color:var(--faint)}
+.lab-note{
+  margin:12px 0 0;padding:10px 12px;border-left:2px solid var(--teal);
+  border-radius:0 8px 8px 0;background:rgba(223,238,233,.44);
+  color:var(--ink-2);font-size:.8rem;line-height:1.72;
+}
+.process-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:13px}
+.process-tab{
+  padding:7px 12px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,253,248,.55);color:var(--muted);font-size:.74rem;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.process-tab:hover{border-color:var(--teal-line);color:var(--teal-deep)}
+.process-tab.is-active{background:var(--teal-deep);border-color:var(--teal-deep);color:#f5fbf8}
+.process-panel{padding:14px 15px;border:1px solid var(--line);border-radius:12px;background:rgba(255,253,248,.66)}
+.process-summary h4{margin:0 0 4px;font-family:var(--serif);font-size:1.08rem;line-height:1.4}
+.process-tag{
+  display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;
+  background:var(--teal-soft);color:var(--teal-deep);
+  font-family:var(--mono);font-size:.58rem;font-weight:400;vertical-align:middle;
+}
+.process-copy{margin:0 0 9px;color:var(--muted);font-size:.84rem;line-height:1.78}
+.process-list{list-style:none;margin:0;padding:0;display:grid;gap:5px;color:var(--ink-2);font-size:.8rem;line-height:1.65}
+.process-list li{display:flex;gap:8px}
+.process-list li::before{content:'•';color:var(--teal);font-weight:700}
+.process-facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+.process-facts span{
+  padding:3px 8px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,253,248,.6);font-family:var(--mono);font-size:.58rem;color:var(--muted);
+}
+
+/* Event-loop lab */
+.event-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:14px}
+.event-code{overflow:hidden;border:1px solid rgba(15,27,24,.85);border-radius:12px;background:var(--code-bg)}
+.event-code .code-head{border-bottom-color:var(--code-line)}
+.event-code pre{margin:0;padding:13px 0;overflow:auto;font-family:var(--mono);font-size:.75rem;line-height:1.9;color:#d9e6e0;white-space:pre}
+.code-line{display:block;padding:0 14px;border-left:2px solid transparent;transition:background .18s,border-color .18s}
+.code-line.is-current{background:rgba(85,212,184,.12);border-left-color:#55d4b8}
+.code-line .line-num{display:inline-block;width:1.7em;color:#5d766d;user-select:none}
+.event-queues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-content:start}
+.queue-card{min-height:86px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(255,253,248,.72)}
+.queue-card--output{grid-column:1/-1}
+.queue-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 7px;font-family:var(--mono);font-size:.59rem;letter-spacing:.04em;color:var(--muted)}
+.queue-list{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start;min-height:22px}
+.queue-card--output .queue-list{flex-direction:column;align-items:flex-start}
+.queue-empty{font-size:.7rem;color:var(--faint);font-style:italic}
+.queue-chip{
+  display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;
+  border:1px solid var(--line);background:rgba(255,253,248,.6);
+  font-family:var(--mono);font-size:.62rem;line-height:1.5;color:var(--ink-2);
+}
+.queue-chip--stack{border-color:var(--blue-line);background:var(--blue-soft);color:var(--blue)}
+.queue-chip--micro{border-color:var(--amber-line);background:var(--amber-soft);color:var(--amber-deep)}
+.queue-chip--task{border-color:rgba(150,128,219,.35);background:rgba(105,82,158,.1);color:var(--violet)}
+.queue-chip--out{border-color:var(--teal-line);background:var(--teal-soft);color:var(--teal-deep)}
+.queue-chip--done{border-style:dashed;opacity:.55;text-decoration:line-through}
+
+/* Rendering lab */
+.pipe-track{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:13px}
+.pipe-node{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 10px;
+  border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,253,248,.7);color:var(--muted);
+  font-family:var(--mono);font-size:.61rem;line-height:1.4;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.pipe-node:hover{border-color:var(--teal-line);color:var(--teal-deep)}
+.pipe-node .n{opacity:.58}
+.pipe-node.is-done{border-color:var(--teal-line);background:var(--teal-soft);color:var(--teal-deep)}
+.pipe-node.is-active{border-color:var(--teal-deep);background:var(--teal-deep);color:#f5fbf8;box-shadow:0 7px 16px -10px rgba(7,77,70,.8)}
+.pipe-node.is-active .n{opacity:.75}
+.pipe-detail{min-height:150px;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,253,248,.68)}
+.pipe-detail-label{margin:0 0 5px;font-family:var(--mono);font-size:.59rem;letter-spacing:.08em;text-transform:uppercase;color:var(--teal-deep)}
+.pipe-detail h4{margin:0 0 7px;font-family:var(--serif);font-size:1.15rem;line-height:1.4}
+.pipe-detail p{margin:0 0 7px;color:var(--ink-2);font-size:.84rem;line-height:1.78}
+.pipe-detail .pipe-worry{color:var(--muted);font-size:.8rem}
+.pipe-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.pipe-meta span{
+  padding:3px 8px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,253,248,.6);font-family:var(--mono);font-size:.57rem;color:var(--muted);
+}
+
+/* IPC scene lab */
+.scene-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.scene-tab{
+  padding:7px 12px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,253,248,.55);color:var(--muted);font-size:.73rem;cursor:pointer;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.scene-tab:hover{border-color:var(--teal-line);color:var(--teal-deep)}
+.scene-tab.is-active{background:var(--teal-deep);border-color:var(--teal-deep);color:#f5fbf8}
+.scene-panel{padding:5px 15px;border:1px solid var(--line);border-radius:12px;background:rgba(255,253,248,.64)}
+.scene-steps{list-style:none;margin:0;padding:0}
+.scene-step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:11px;padding:11px 0;border-bottom:1px dashed var(--line)}
+.scene-step:last-child{border-bottom:0}
+.scene-num{
+  display:grid;place-items:center;width:24px;height:24px;margin-top:2px;
+  border:1px solid var(--teal-line);border-radius:50%;
+  background:var(--teal-soft);color:var(--teal-deep);
+  font-family:var(--mono);font-size:.6rem;
+}
+.scene-body strong{display:block;margin-bottom:2px;font-size:.84rem}
+.scene-body p{margin:0;color:var(--muted);font-size:.79rem;line-height:1.72}
+.scene-channel{
+  display:inline-block;margin-top:5px;padding:2px 7px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,253,248,.65);
+  font-family:var(--mono);font-size:.55rem;color:var(--muted);
+}
+
+/* ============================================================
+   07. V8 pipeline, myths, cheat-sheet
+   ============================================================ */
+.tier-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:1.3em 0}
+.tier-step{position:relative;padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(255,253,248,.65)}
+.tier-step .tier-num{display:block;margin-bottom:4px;font-family:var(--mono);font-size:.59rem;color:var(--teal-deep)}
+.tier-step h4{margin:0 0 4px;font-family:var(--serif);font-size:.96rem;line-height:1.4}
+.tier-step p{margin:0;font-size:.75rem;line-height:1.68;color:var(--muted)}
+.myth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:1.4em 0}
+.myth-card{padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,253,248,.6)}
+.myth-wrong{display:block;margin-bottom:5px;color:var(--red-deep);font-size:.84rem;font-weight:600;line-height:1.65}
+.myth-wrong::before{content:'✕ ';font-family:var(--mono)}
+.myth-fix{margin:0;color:var(--ink-2);font-size:.81rem;line-height:1.72}
+.cheat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:1.4em 0}
+.cheat-card{padding:14px 15px;border:1px solid var(--line);border-radius:14px;background:rgba(255,253,248,.65)}
+.cheat-card h4{margin:0 0 7px;font-family:var(--serif);font-size:1.02rem}
+.cheat-card ul,.cheat-card ol{margin:0;padding-left:1.15em;font-size:.79rem;line-height:1.72;color:var(--ink-2)}
+.cheat-card li{margin:.25em 0}
+.cheat-card code{font-size:.82em}
+.flow-line{
+  margin:1.2em 0;padding:13px 15px;border:1px solid var(--line);border-radius:12px;
+  background:rgba(255,253,248,.65);font-family:var(--mono);font-size:.72rem;
+  line-height:1.9;color:var(--ink-2);overflow-x:auto;white-space:nowrap;
+}
+.flow-line b{color:var(--teal-deep);font-weight:600}
+.reading-list{list-style:none;margin:1.2em 0 0;padding:0;display:grid;gap:8px}
+.reading-list li{padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:rgba(255,253,248,.55);font-size:.82rem;line-height:1.7}
+.reading-list a{font-weight:600;text-decoration:none}
+.reading-list a:hover{text-decoration:underline}
+.reading-list span{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+
+/* ============================================================
+   08. Quiz
+   ============================================================ */
+.quiz-dashboard{
+  display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;
+  margin:0 0 16px;padding:17px 18px;
+  border-radius:16px;background:#0f1c18;color:#e9f2ed;
+  box-shadow:0 18px 40px -28px rgba(8,20,16,.8);
+}
+.quiz-dash-copy h3{margin:0 0 3px;font-family:var(--serif);font-size:1.1rem;color:#f4faf7}
+.quiz-dash-copy p{margin:0;color:#9fb5ac;font-size:.76rem;line-height:1.6}
+.quiz-score-wrap{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.quiz-score{font-family:var(--serif);font-size:2.45rem;font-weight:700;line-height:1;color:#e9bd7a}
+.quiz-score-total{font-family:var(--mono);font-size:.68rem;color:#9fb5ac}
+.quiz-list{display:grid;gap:13px}
+.quiz-card{
+  padding:17px 17px 15px;border:1px solid var(--line);border-radius:15px;
+  background:rgba(255,253,248,.7);
+  transition:border-color .18s,background .18s;
+}
+.quiz-card.is-correct{border-color:var(--teal-line);background:rgba(223,238,233,.44);box-shadow:inset 3px 0 0 var(--teal)}
+.quiz-card.is-wrong{border-color:var(--red-line);background:rgba(248,228,222,.42);box-shadow:inset 3px 0 0 var(--red)}
+.quiz-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px}
+.q-topic{font-family:var(--mono);font-size:.59rem;letter-spacing:.05em;color:var(--teal-deep)}
+.q-state{font-family:var(--mono);font-size:.59rem;color:var(--faint)}
+.quiz-q{margin:0 0 11px;font-size:.93rem;font-weight:600;line-height:1.75}
+.quiz-options{display:grid;gap:7px}
+.option{
+  width:100%;padding:9px 12px;text-align:left;cursor:pointer;
+  border:1px solid var(--line);border-radius:10px;
+  background:rgba(255,253,248,.7);color:var(--ink-2);
+  font-size:.82rem;line-height:1.65;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.option:hover:not(:disabled){border-color:var(--teal-line);background:var(--teal-soft)}
+.option:disabled{cursor:default}
+.option.is-correct{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-deep);font-weight:600}
+.option.is-wrong{border-color:var(--red-line);background:var(--red-soft);color:var(--red-deep)}
+.option.is-dim{opacity:.5}
+.quiz-feedback{margin-top:11px;padding:10px 12px;border-left:3px solid var(--teal);border-radius:0 8px 8px 0;background:var(--teal-soft);font-size:.8rem;line-height:1.72;color:var(--ink-2)}
+.quiz-feedback.is-wrong{border-left-color:var(--red);background:var(--red-soft)}
+.quiz-feedback p{margin:0}
+.quiz-feedback strong{display:block;margin-bottom:2px}
+.quiz-summary{margin:17px 0 0;padding:13px 15px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--ink-2);font-size:.84rem;line-height:1.75}
+.quiz-summary p{margin:0}
+.quiz-summary p+p{margin-top:.3em}
+.quiz-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.quiz-footnote{margin:14px 0 0;color:var(--faint);font-size:.74rem;line-height:1.7}
+.quiz-reset{
+  padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;
+  background:transparent;color:var(--ink-2);font-size:.73rem;cursor:pointer;
+}
+.quiz-reset:hover{border-color:var(--red-line);color:var(--red-deep);background:var(--red-soft)}
+
+/* ============================================================
+   09. Footer & to-top
+   ============================================================ */
+.site-footer{
+  width:min(1180px,calc(100% - 56px));margin-inline:auto;
+  padding:28px 0 40px;border-top:1px solid var(--line);
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;
+  color:var(--muted);font-size:.75rem;line-height:1.8;
+}
+.site-footer strong{display:block;margin-bottom:2px;font-family:var(--serif);font-size:.88rem;color:var(--ink)}
+.footer-links{display:flex;flex-wrap:wrap;gap:5px 14px}
+.footer-links a{color:var(--muted);text-decoration:none}
+.footer-links a:hover{color:var(--teal-deep);text-decoration:underline}
+.to-top{
+  position:fixed;right:20px;bottom:20px;z-index:90;
+  width:38px;height:38px;display:grid;place-items:center;
+  border:1px solid var(--line);border-radius:50%;
+  background:rgba(255,253,248,.92);color:var(--ink-soft);font-size:1.08rem;
+  cursor:pointer;opacity:0;pointer-events:none;transform:translateY(8px);
+  transition:opacity .2s,transform .2s,background .2s;
+  box-shadow:0 8px 22px -16px rgba(23,33,29,.5);
+}
+.to-top.is-visible{opacity:1;pointer-events:auto;transform:none}
+.to-top:hover{background:var(--surface);color:var(--teal-deep)}
+
+/* ============================================================
+   10. Responsive
+   ============================================================ */
+@media (max-width:1180px){
+  .topnav{gap:0}
+  .topnav a{padding:7px 8px;font-size:.75rem}
+}
+@media (max-width:1024px){
+  .shell{grid-template-columns:1fr;gap:0}
+  .toc{display:none}
+  .mobile-toc{display:block}
+  .route-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .topnav{display:none}
+  .hero-art{justify-content:flex-start}
+}
+@media (max-width:860px){
+  .hero-inner{grid-template-columns:1fr;gap:34px}
+  .route-head{flex-direction:column;align-items:flex-start;gap:10px}
+  .route-head>p{max-width:620px}
+  .event-grid{grid-template-columns:1fr}
+  .myth-grid,.cheat-grid{grid-template-columns:1fr}
+  .tier-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:600px){
+  .topbar-inner,.hero-inner,.route-inner,.shell,.site-footer{width:calc(100% - 32px)}
+  .topbar-inner{min-height:60px;gap:10px}
+  .brand-text small{display:none}
+  .brand-seal{width:32px;height:32px;font-size:17px}
+  .brand-text strong{font-size:.95rem}
+  .topbar-docs{display:none}
+  .topbar-cta{padding:7px 11px;font-size:.7rem}
+  .hero{padding:56px 0 54px}
+  .hero h1{font-size:clamp(1.7rem,8.8vw,2.6rem)}
+  .hero-lead{font-size:1rem}
+  .hero-art{justify-content:center}
+  .route{padding:42px 0 8px}
+  .route-grid{grid-template-columns:1fr}
+  .chapter{padding:46px 0}
+  .chapter-head{padding-right:0}
+  .chapter-ghost{right:0;top:-20px;font-size:5rem}
+  .chapter h2{font-size:1.65rem}
+  .prose{font-size:.95rem}
+  .lab{padding:14px}
+  .lab-head{flex-direction:column;gap:8px}
+  .lab-code-tag{white-space:normal}
+  .event-queues{grid-template-columns:1fr}
+  .queue-card--output{grid-column:auto}
+  .tier-flow{grid-template-columns:1fr}
+  .card-grid{grid-template-columns:1fr}
+  .myth-grid,.cheat-grid{grid-template-columns:1fr}
+  .mobile-toc ol{columns:1}
+  .codeblock pre{font-size:.71rem;padding:13px 14px}
+  .flow-line{font-size:.64rem}
+  .pipe-node{font-size:.56rem;padding:6px 8px}
+  .quiz-card{padding:14px}
+  .option{font-size:.79rem}
+  .to-top{right:12px;bottom:12px}
+  .frame-card{transform:none}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important;scroll-behavior:auto!important}
+}
+@media print{
+  body{background:#fff}
+  .scroll-progress,.topbar,.toc,.mobile-toc,.route,.hero-art,.hero-actions,.hero-meta,.to-top,.site-footer,.lab-controls,.lab-note,.copy-btn,.quiz-reset,.quiz-dashboard,.skip-link{display:none!important}
+  .shell{display:block;width:auto;padding:0}
+  .hero{background:#fff;color:#000;padding:20px 0}
+  .hero h1,.hero-lead,.hero-sub,.grad{color:#000!important;-webkit-text-fill-color:#000;background:none}
+  .chapter{padding:24px 0;break-inside:avoid-page}
+  .lab,.codeblock,.callout,.metaphor{break-inside:avoid}
+  .codeblock pre{white-space:pre-wrap}
+  .quiz-feedback{display:block!important}
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+<div class="scroll-progress" aria-hidden="true"><span id="scrollBar"></span></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" aria-label="回到页面顶部">
+      <span class="brand-seal" aria-hidden="true">览</span>
+      <span class="brand-text"><strong>深入浏览器</strong><small>Browser Internals</small></span>
+    </a>
+    <nav class="topnav" aria-label="章节快捷导航">
+      <a href="#overview">全景</a>
+      <a href="#eventloop">事件循环</a>
+      <a href="#v8">V8</a>
+      <a href="#rendering">渲染</a>
+      <a href="#ipc">进程通信</a>
+      <a href="#cheatsheet">速查</a>
+    </nav>
+    <div class="topbar-links">
+      <a class="topbar-docs" href="./">文档库</a>
+      <a class="topbar-cta" href="#quiz">去自测 <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span>Browser Internals · 浏览器机制</p>
+      <h1>一次点击之后，<br><span class="grad">浏览器到底做了什么？</span></h1>
+      <p class="hero-lead">你点下去的，不只是几行 JavaScript。它穿过进程边界，排进事件循环，驱动 V8，经过样式、布局与合成，最后变成屏幕上的一个像素。</p>
+      <p class="hero-sub">沿着一次真实请求，把浏览器拆成 <strong>进程、线程、任务、帧与 IPC</strong>：从“会用”走向“能解释”。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#overview">开始拆解 <span aria-hidden="true">↓</span></a>
+        <a class="btn btn-ghost" href="#quiz">直接去做题</a>
+      </div>
+      <ul class="hero-meta">
+        <li>8 节内容</li>
+        <li>约 45 分钟</li>
+        <li>4 个互动实验</li>
+        <li>10 道自测</li>
+      </ul>
+    </div>
+    <div class="hero-art" role="img" aria-label="一个标签页内部的多进程协作示意：Browser、Network、Renderer、Compositor 与 GPU，通过 IPC 协作，最后把帧送到屏幕。">
+      <div class="frame-card" aria-hidden="true">
+        <div class="frame-head">
+          <span>ONE FRAME · 多进程协作</span>
+          <span class="frame-dots"><i></i><i></i><i></i></span>
+        </div>
+        <div class="frame-body">
+          <div class="flow-row">
+            <span class="proc-node proc-node--browser">Browser<small>导航 / 路由</small></span>
+            <span class="flow-arrow">⇄</span>
+            <span class="proc-node proc-node--network">Network<small>DNS / HTTP</small></span>
+          </div>
+          <div class="flow-row">
+            <span class="proc-node proc-node--renderer">Renderer<small>V8 · DOM · Layout</small></span>
+            <span class="flow-arrow">→</span>
+            <span class="proc-node proc-node--compositor">Compositor<small>合成线程</small></span>
+          </div>
+          <div class="flow-row flow-row--center">
+            <span class="flow-arrow">↓</span>
+            <span class="proc-node proc-node--gpu">GPU<small>Raster / Display</small></span>
+            <span class="flow-arrow">→</span>
+            <span class="proc-node proc-node--compositor">Display<small>vsync 送显</small></span>
+          </div>
+        </div>
+        <div class="frame-foot">Input → Task → Microtask → Frame → Pixel</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="route" aria-labelledby="route-title">
+  <div class="route-inner">
+    <div class="route-head">
+      <div>
+        <p class="route-kicker">学习路线</p>
+        <h2 id="route-title">四层台阶：<span class="nowrap">从“谁在干活”到“怎么把活干成”</span></h2>
+      </div>
+      <p>前两层建立运行时直觉，第三层跟一帧画面走完，第四层越过进程边界。每到一层，都先给画面，再拆机制。</p>
+    </div>
+    <div class="route-grid">
+      <a class="route-card" href="#overview">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 01 · 地图</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
+        </div>
+        <h3>进程与线程</h3>
+        <p>先认清 Browser、Renderer、Network、GPU 各自在忙什么。</p>
+        <span class="route-go">先看人物表</span>
+      </a>
+      <a class="route-card" href="#eventloop">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 02 · 调度</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        </div>
+        <h3>事件循环与 V8</h3>
+        <p>任务、微任务、渲染机会，以及 V8 如何执行和优化 JavaScript。</p>
+        <span class="route-go">看排班表</span>
+      </a>
+      <a class="route-card" href="#rendering">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 03 · 渲染</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+        </div>
+        <h3>从 HTML 到像素</h3>
+        <p>解析、样式、布局、绘制与合成，看清页面为什么“卡”。</p>
+        <span class="route-go">走一遍渲染管线</span>
+      </a>
+      <a class="route-card" href="#ipc">
+        <div class="route-card-top">
+          <span class="route-num">LEVEL 04 · 通信</span>
+          <span class="level-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>
+        </div>
+        <h3>进程边界与 IPC</h3>
+        <p>Mojo、共享内存、Worker 与 postMessage：跨区协作如何发生。</p>
+        <span class="route-go">越过进程边界</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<div class="shell">
+  <aside class="toc" aria-label="本页目录">
+    <p class="toc-title">本页目录</p>
+    <ol>
+      <li><a href="#overview"><span class="idx">01</span>全景：谁在干活</a></li>
+      <li><a href="#eventloop"><span class="idx">02</span>事件循环与调度</a></li>
+      <li><a href="#v8"><span class="idx">03</span>V8 如何执行 JS</a></li>
+      <li><a href="#rendering"><span class="idx">04</span>HTML 到像素</a></li>
+      <li><a href="#ipc"><span class="idx">05</span>进程、线程与 IPC</a></li>
+      <li><a href="#journey"><span class="idx">06</span>串起来：一次点击</a></li>
+      <li><a href="#cheatsheet"><span class="idx">07</span>误区与速查</a></li>
+      <li><a href="#quiz"><span class="idx">08</span>课后自测</a></li>
+    </ol>
+    <div class="toc-tip">
+      <strong>怎么读最有效</strong>
+      先顺着 01 → 05 建立主干；每遇到一个互动实验就动手点一遍。最后用 10 道题检查自己是否真的能解释，而不是只会背名字。
+    </div>
+    <a class="toc-back" href="./">← 返回文档库</a>
+  </aside>
+
+  <article class="content">
+    <details class="mobile-toc">
+      <summary>本页目录 · 8 节</summary>
+      <ol>
+        <li><a href="#overview">01 全景：谁在干活</a></li>
+        <li><a href="#eventloop">02 事件循环与调度</a></li>
+        <li><a href="#v8">03 V8 如何执行 JS</a></li>
+        <li><a href="#rendering">04 HTML 到像素</a></li>
+        <li><a href="#ipc">05 进程、线程与 IPC</a></li>
+        <li><a href="#journey">06 串起来：一次点击</a></li>
+        <li><a href="#cheatsheet">07 误区与速查</a></li>
+        <li><a href="#quiz">08 课后自测</a></li>
+      </ol>
+    </details>
+
+    <section class="chapter" id="overview" aria-labelledby="overview-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 01 <span>全景</span></p>
+        <span class="chapter-ghost" aria-hidden="true">01</span>
+        <h2 id="overview-title">一个标签页，<span class="nowrap">不是“一个进程”</span></h2>
+        <p class="lead">打开任务管理器看浏览器，你会发现同一个窗口下面挂着好几个进程。这不是“实现得复杂”，而是现代浏览器在安全、稳定与性能之间做出的核心架构选择。</p>
+      </header>
+      <div class="prose">
+        <p>为了把问题讲具体，下面以 <strong>Chromium / Chrome</strong> 的现代多进程架构为主。Firefox、Safari 的具体划分和命名并不相同，但“进程隔离、线程分工、跨进程通信”这套思路是相通的。先把角色认清，后面的机制才有落点。</p>
+
+        <div class="callout callout--warn">
+          <strong>先把一个常见说法纠正过来</strong>
+          <p>“V8 的事件循环”其实是一个口误。V8 提供 JavaScript 的执行环境：调用栈、堆、解析器、JIT 编译器与垃圾回收器。事件循环由<strong>宿主环境</strong>提供：在 Chrome 里是 Blink 和浏览器进程共同参与的 HTML 事件循环；在 Node.js 里则是 libuv 驱动的另一套事件循环。V8 只负责在宿主安排的时间点执行回调。</p>
+        </div>
+
+        <p>一个页面能做的事情很多：读 DOM、发请求、跑 JS、画动画、接收输入、申请权限。其中不少事情不能也不该放在同一个地方做。浏览器把不同的信任级别、不同的故障域、不同的工作类型拆进不同的进程与线程。</p>
+
+        <div class="lab process-lab" id="processLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 01</p>
+              <h3>点开一个进程，看看它在忙什么</h3>
+              <p class="lab-sub">先建立人物表：五个常驻角色，各有各的权限与职责。</p>
+            </div>
+            <span class="lab-code-tag">Chromium · 现代多进程架构</span>
+          </div>
+          <div class="process-tabs" role="tablist" aria-label="浏览器中的进程">
+            <button class="process-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-browser" data-process="browser">Browser</button>
+            <button class="process-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-renderer" data-process="renderer">Renderer</button>
+            <button class="process-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-network" data-process="network">Network</button>
+            <button class="process-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-gpu" data-process="gpu">GPU</button>
+            <button class="process-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-utility" data-process="utility">Utility</button>
+          </div>
+          <div class="process-panel" id="panel-browser" role="tabpanel" data-panel="browser">
+            <div class="process-summary">
+              <h4>Browser Process <span class="process-tag">总调度 · 用户界面</span></h4>
+              <p class="process-copy">地址栏、标签页、前进后退、权限弹窗都在这里。它决定一次导航该交给哪个渲染进程，也负责启动和回收其他进程。像前台和物业：不一定亲自搬砖，但所有跨区协调都要经过它。</p>
+              <ul class="process-list">
+                <li>维护窗口、标签页、会话历史与书签</li>
+                <li>解析用户输入，发起导航与权限决策</li>
+                <li>创建渲染进程，并在跨站导航时替换进程</li>
+                <li>作为特权中介，转接渲染进程的许多请求</li>
+              </ul>
+              <div class="process-facts"><span>UI thread</span><span>IO thread</span><span>特权进程</span><span>平台/版本相关</span></div>
+            </div>
+          </div>
+          <div class="process-panel" id="panel-renderer" role="tabpanel" data-panel="renderer" hidden>
+            <div class="process-summary">
+              <h4>Renderer Process <span class="process-tag">页面运行时</span></h4>
+              <p class="process-copy">页面真正运行的地方。主线程上，HTML 被解析、CSS 被计算、布局与绘制发生，V8 执行 JavaScript；此外还有合成线程、栅格线程和 Worker 线程。它运行在沙箱里，不能直接读你的文件或任意联网。</p>
+              <ul class="process-list">
+                <li>解析 HTML/CSS，构建 DOM 与样式结构</li>
+                <li>主线程执行 JS、样式计算、布局与绘制</li>
+                <li>合成线程与栅格线程负责后续的帧生产</li>
+                <li>跨站 iframe 可能带来更多的渲染进程（Site Isolation）</li>
+              </ul>
+              <div class="process-facts"><span>main thread</span><span>compositor</span><span>workers</span><span>sandboxed</span></div>
+            </div>
+          </div>
+          <div class="process-panel" id="panel-network" role="tabpanel" data-panel="network" hidden>
+            <div class="process-summary">
+              <h4>Network Service <span class="process-tag">网络代理</span></h4>
+              <p class="process-copy">处理 DNS、TCP/TLS、HTTP、缓存、代理与分块传输。渲染进程里的 <code>fetch</code> 或图片请求，最终会跨进程来到这里；响应再沿 IPC 回去。</p>
+              <ul class="process-list">
+                <li>管理套接字、连接池、协议协商与证书</li>
+                <li>处理 HTTP 缓存与代理设置</li>
+                <li>把响应、文件句柄或数据流交回给浏览器/渲染进程</li>
+              </ul>
+              <div class="process-facts"><span>network service</span><span>sockets</span><span>cache</span><span>异步</span></div>
+            </div>
+          </div>
+          <div class="process-panel" id="panel-gpu" role="tabpanel" data-panel="gpu" hidden>
+            <div class="process-summary">
+              <h4>GPU Process <span class="process-tag">像素与图形</span></h4>
+              <p class="process-copy">负责栅格化、图层合成以及 WebGL/Canvas 等图形加速。大块像素数据通常通过共享内存或共享图像传递，而不是靠一条条消息把整个帧复制过去。</p>
+              <ul class="process-list">
+                <li>把绘制结果变成纹理或 tile</li>
+                <li>按图层合成最终画面</li>
+                <li>在垂直同步节奏下参与送显</li>
+                <li>提供 WebGL、Canvas 2D 等图形能力</li>
+              </ul>
+              <div class="process-facts"><span>raster</span><span>composite</span><span>shared memory</span><span>display</span></div>
+            </div>
+          </div>
+          <div class="process-panel" id="panel-utility" role="tabpanel" data-panel="utility" hidden>
+            <div class="process-summary">
+              <h4>Utility Processes <span class="process-tag">按需服务</span></h4>
+              <p class="process-copy">存储、音频、崩溃处理、数据 URL 解码等基础服务通常会按需启动。它不是“每个标签页都配一套”，而是浏览器复用的一组基础设施。</p>
+              <ul class="process-list">
+                <li>隔离低信任或高风险的解析工作</li>
+                <li>承载音频、存储等平台相关服务</li>
+                <li>通常按需创建、按策略回收</li>
+              </ul>
+              <div class="process-facts"><span>storage</span><span>audio</span><span>crashpad</span><span>ephemeral</span></div>
+            </div>
+          </div>
+        </div>
+
+        <h3>进程与线程，差的不只是名字</h3>
+        <p>进程是资源分配与隔离的单位，线程是调度的单位。线程共享同一进程的地址空间；进程之间则默认看不到彼此的内存。这个区别，决定了崩溃为什么会扩散、数据为什么必须序列化，以及为什么跨进程调用没那么“理所当然”。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>维度</th><th>进程</th><th>线程</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>内存空间</strong></td><td>独立；默认不能直接读对方内存</td><td>共享所在进程的地址空间</td></tr>
+              <tr><td><strong>崩溃影响</strong></td><td>通常限制在该进程内</td><td>可能拖垮整个进程</td></tr>
+              <tr><td><strong>创建成本</strong></td><td>较高</td><td>较低</td></tr>
+              <tr><td><strong>通信方式</strong></td><td>IPC、共享内存、管道、套接字</td><td>共享变量、锁、消息队列、原子操作</td></tr>
+              <tr><td><strong>例子</strong></td><td>Browser、Renderer、GPU、Network</td><td>主线程、合成线程、Worker 线程、栅格线程</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>所以“JavaScript 是单线程的”只描述了一件事：<strong>单个 JS 执行上下文中，你的同步代码通常只在一个线程（典型是渲染进程主线程）上运行</strong>。它不代表一个标签页只有一个线程，也不代表浏览器只有一个进程。</p>
+
+        <h3>为什么浏览器要拆这么多进程</h3>
+        <ul>
+          <li><strong>安全隔离</strong>：渲染进程处理不可信网页，放在沙箱里；浏览器进程作为中介，校验消息后再行使文件、网络、权限等特权。</li>
+          <li><strong>故障隔离</strong>：一个渲染进程崩溃，理想情况下只影响对应的页面；其他标签页与浏览器外壳还能继续工作。</li>
+          <li><strong>站点隔离</strong>：现代 Chrome 启用 Site Isolation，把不同站点的内容放进不同的渲染进程，降低跨站数据泄露风险，也缓解部分侧信道攻击。</li>
+          <li><strong>并行与资源复用</strong>：网络、GPU、音频等公共服务集中管理，避免每个页面重复造轮子；当然，多进程也带来内存与 IPC 成本。</li>
+        </ul>
+
+        <div class="metaphor">
+          <span class="metaphor-mark" aria-hidden="true">喻</span>
+          <div>
+            <span class="metaphor-label">打个比方 · 一栋写字楼</span>
+            <p><strong>浏览器进程</strong>是物业与前台，<strong>渲染进程</strong>是不同租户的办公室，<strong>网络服务</strong>是收发室，<strong>GPU 进程</strong>是公共画室。办公室之间不会直接翻对方的抽屉，往来要走传达室；画室画好的画，也比把颜料一桶桶搬过去共享得更高效。</p>
+          </div>
+        </div>
+
+        <p>需要强调的是，“一个标签页一个进程”只是一个简化说法。跨站 iframe 可能处在另一个渲染进程里；同一个站点也可能因为进程复用策略共享渲染进程。具体划分取决于浏览器版本、站点关系、内存压力和隔离策略。</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="eventloop" aria-labelledby="eventloop-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 02 <span>调度</span></p>
+        <span class="chapter-ghost" aria-hidden="true">02</span>
+        <h2 id="eventloop-title">事件循环：<span class="nowrap">谁来决定“下一步”</span></h2>
+        <p class="lead">V8 会执行 JavaScript，但它不负责决定“什么时候执行哪段 JavaScript”。真正拿着排班表的是宿主环境：在浏览器里是 HTML 规范定义的事件循环，在 Node.js 里是 libuv 驱动的另一套实现。</p>
+      </header>
+      <div class="prose">
+        <div class="callout callout--warn">
+          <strong>再强调一次：事件循环不是 V8 的内部机制</strong>
+          <p>V8 提供 JS 执行所需的调用栈、堆、解析器、JIT 与 GC；浏览器负责把用户输入、定时器、网络回调、脚本等组织成<strong>任务</strong>，在合适的时候交给 V8 执行。Promise 的 then/await 后续属于<strong>微任务</strong>，它们的排队与“检查点”由宿主协同 ECMAScript 运行时来推进。把这两层分清，后面很多题就不会靠猜。</p>
+        </div>
+
+        <h3>三个角色：调用栈、任务、微任务</h3>
+        <p>先记住最朴素的一组关系：<strong>调用栈</strong>保存当前正在执行的函数帧；<strong>任务队列</strong>保存“还没轮到”的工作；<strong>微任务队列</strong>保存“当前工作一结束就该立刻处理”的后续。调用栈清空之前，其他任务不能插队；JavaScript 是 run-to-completion 的，一段同步代码会一直占着主线程直到返回。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>类型</th><th>典型例子</th><th>什么时候执行</th><th>注意</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>任务 / macrotask</strong></td>
+                <td>整段脚本、用户事件回调、定时器、网络回调、<code>postMessage</code></td>
+                <td>事件循环每轮选一个任务，执行到调用栈清空</td>
+                <td>任务来源不止一个，浏览器可以在多个队列之间选择；不能只看“先排先执行”</td>
+              </tr>
+              <tr>
+                <td><strong>微任务</strong></td>
+                <td><code>Promise.then</code>、<code>await</code> 后续、<code>queueMicrotask</code>、<code>MutationObserver</code></td>
+                <td>当前任务或回调结束、JS 栈清空后，反复清空微任务队列</td>
+                <td>微任务会插到下一个任务之前；无限排微任务会饿死页面</td>
+              </tr>
+              <tr>
+                <td><strong>渲染机会</strong></td>
+                <td><code>requestAnimationFrame</code> 回调</td>
+                <td>浏览器决定要更新渲染时；通常在一帧的样式/布局/绘制之前</td>
+                <td>不是每轮都一定发生；后台标签页会被暂停或节流</td>
+              </tr>
+              <tr>
+                <td><strong>空闲回调</strong></td>
+                <td><code>requestIdleCallback</code></td>
+                <td>浏览器认为当前帧还有空闲时间时</td>
+                <td>不保证按时执行；关键任务不能只靠它</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>一轮事件循环，长什么样</h3>
+        <p>下面是一个便于记忆的简化流程。规范里还会处理任务源的选择、渲染节流、空闲时段等细节，但主干足以解释绝大多数现象：</p>
+        <div class="card-grid">
+          <div class="info-card">
+            <span class="num">STEP 01</span>
+            <h4>取一个任务</h4>
+            <p>从合适的任务队列里选出一个任务；整段脚本本身也可以看作一次任务。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">STEP 02</span>
+            <h4>执行到栈空</h4>
+            <p>运行回调，直到调用栈清空。长同步任务会一直占着主线程，拖住输入与渲染。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">STEP 03</span>
+            <h4>清空微任务</h4>
+            <p>反复取出微任务执行，直到队列为空；期间新排入的微任务也要在这一轮处理完。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">STEP 04</span>
+            <h4>有机会就渲染</h4>
+            <p>如果需要更新画面：rAF → 样式 → 布局 → 绘制 → 提交给合成器；然后进入下一轮。</p>
+          </div>
+        </div>
+
+        <h3>亲手排一次队</h3>
+        <p>下面这段代码只有五行输出，却把“同步 → 微任务 → 任务”的顺序演绎了一遍。先自己写下答案，再用实验逐步验证。</p>
+        <div class="lab event-lab" id="eventLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 02</p>
+              <h3>事件循环模拟器</h3>
+              <p class="lab-sub">一步一步执行，观察调用栈、微任务队列、任务队列和输出如何变化。</p>
+            </div>
+            <span class="lab-code-tag">输出顺序：A E C D B</span>
+          </div>
+          <div class="event-grid">
+            <div class="event-code">
+              <div class="code-head"><span class="code-file">order.js</span><span>任务 → 微任务 → 任务</span></div>
+              <pre aria-label="被执行的示例代码"><span class="code-line" data-line="1"><span class="line-num">1</span>console.log('A')</span><span class="code-line" data-line="2"><span class="line-num">2</span>setTimeout(() =&gt; console.log('B'), 0)</span><span class="code-line" data-line="3"><span class="line-num">3</span>Promise.resolve().then(() =&gt; console.log('C'))</span><span class="code-line" data-line="4"><span class="line-num">4</span>queueMicrotask(() =&gt; console.log('D'))</span><span class="code-line" data-line="5"><span class="line-num">5</span>console.log('E')</span></pre>
+            </div>
+            <div class="event-queues">
+              <div class="queue-card">
+                <p class="queue-title"><span>调用栈</span><span>stack</span></p>
+                <div class="queue-list" id="eventStack"></div>
+              </div>
+              <div class="queue-card">
+                <p class="queue-title"><span>微任务队列</span><span>microtasks</span></p>
+                <div class="queue-list" id="eventMicro"></div>
+              </div>
+              <div class="queue-card">
+                <p class="queue-title"><span>任务队列</span><span>tasks</span></p>
+                <div class="queue-list" id="eventTasks"></div>
+              </div>
+              <div class="queue-card queue-card--output">
+                <p class="queue-title"><span>console 输出</span><span>output</span></p>
+                <div class="queue-list" id="eventOutput" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+          <div class="lab-controls">
+            <button class="lab-btn" id="eventPrev" type="button">← 上一步</button>
+            <button class="lab-btn lab-btn--primary" id="eventNext" type="button">下一步 →</button>
+            <button class="lab-btn" id="eventReset" type="button">重置</button>
+            <span class="lab-step" id="eventStep">步骤 1 / 1</span>
+          </div>
+          <p class="lab-note" id="eventExplain"></p>
+        </div>
+        <p>为什么不是先输出 B？因为 <code>setTimeout(…, 0)</code> 只是“尽快排一个定时器任务”，它要等到当前任务结束、微任务清空之后，才有机会被下一轮选中。而 Promise 的 <code>then</code> 和 <code>queueMicrotask</code> 都被放进微任务队列，按入队顺序 C、D 执行。</p>
+
+        <h3>微任务为什么能“饿死”主线程</h3>
+        <p>微任务检查点会一直清空队列，直到没有微任务为止。也就是说，如果某个微任务又排了一个微任务，浏览器就一直走不出这个检查点：后面的任务没有机会执行，渲染也轮不到。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">microtask-starvation.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function spin() {
+  Promise.resolve().then(spin)
+}
+
+spin()
+// 页面可能看起来“卡死”：任务和渲染都得不到执行机会</code></pre>
+        </div>
+        <p>这也是为什么递归的 Promise 链、过重的 <code>MutationObserver</code> 处理或大量同步触发的响应式更新会让页面失去响应。把工作拆成任务、用 <code>setTimeout</code> / <code>MessageChannel</code> / <code>scheduler.postTask</code> 主动让出主线程，或者在 Worker 里处理，都是比“微任务套微任务”更健康的选择。</p>
+
+        <h3>setTimeout(0) 不等于立即执行</h3>
+        <p>第一，0 毫秒只是一个愿望：任务要等当前任务和微任务都清空。第二，浏览器会对定时器做最小延迟与节流：嵌套达到一定层级后常见实现会要求至少约 4ms；后台标签页的定时器还可能被大幅降频。第三，页面被输入、动画或其他任务占住时，定时器回调只能排队。</p>
+        <p>所以“用 <code>setTimeout(..., 16)</code> 就能稳定 60 帧”是一种误解。动画应该跟浏览器的渲染节奏对齐，而不是自己造一个时钟。</p>
+
+        <h3>requestAnimationFrame：在下一帧之前插队</h3>
+        <p><code>requestAnimationFrame</code>（rAF）安排的不是一个普通任务，而是“下一次渲染机会”的回调。浏览器通常会在样式计算、布局、绘制之前运行它，并把一个高精度时间戳作为参数传进来：</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">animate.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function tick(now) {
+  // 在下一帧绘制前更新视觉状态
+  box.style.transform = `translateX(${now % 300}px)`
+  requestAnimationFrame(tick)
+}
+
+requestAnimationFrame(tick)</code></pre>
+        </div>
+        <p>几个容易踩的点：浏览器没在绘制时可能不调用 rAF；隐藏标签页会暂停或节流；不同屏幕刷新率下触发频率不同；rAF 的回调依然运行在主线程，里面做重活照样会掉帧。它解决的是“时机与帧对齐”，不是“自动变快”。</p>
+
+        <h3>async/await 只是微任务的语法糖</h3>
+        <p><code>await</code> 之前的同步代码立刻执行；遇到可等待值后函数暂停，后续代码在对应 Promise 落定后作为微任务继续。它不是“开了一个新线程”，也不会让同步 CPU 计算并行化。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">async-order.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>async function run() {
+  console.log(1)
+  await 0
+  console.log(3)
+}
+
+run()
+console.log(2)
+// 输出：1 2 3</code></pre>
+        </div>
+
+        <h3>Worker：另一条事件循环</h3>
+        <p>Web Worker 运行在独立的线程上，拥有自己的调用栈、事件循环、V8 isolate 与堆。它可以并行处理 CPU 密集任务，但不能直接访问 DOM，和页面之间要通过消息通信。它通常与创建它的渲染进程属于同一个进程，并不是“每个 Worker 一个进程”。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">worker-main.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const worker = new Worker('./worker.js')
+
+worker.postMessage({ type: 'parse', text })
+worker.onmessage = (event) => {
+  console.log('结果：', event.data)
+}</code></pre>
+        </div>
+        <p>Worker 让“并行计算”成为可能，但它不是免费午餐：消息要经过结构化克隆或所有权转移；共享内存（<code>SharedArrayBuffer</code>）需要额外的隔离头与同步原语；线程之间没有隐含的执行顺序。第 05 节会把这条边界展开。</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="v8" aria-labelledby="v8-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 03 <span>引擎</span></p>
+        <span class="chapter-ghost" aria-hidden="true">03</span>
+        <h2 id="v8-title">V8：把字符串变成机器码，<span class="nowrap">也把内存管好</span></h2>
+        <p class="lead">事件循环决定“什么时候跑”，V8 决定“怎么跑得快、内存怎么放”。它是浏览器里最懂 JavaScript 的组件，但它并不懂 DOM，也不懂你的标签页。</p>
+      </header>
+      <div class="prose">
+        <div class="callout">
+          <strong>V8 的边界：它负责什么，不负责什么</strong>
+          <p><strong>负责</strong>：解析 JavaScript、生成字节码与机器码、维护调用栈与堆、执行内置对象语义、垃圾回收与性能优化。<br><strong>不负责</strong>：DOM、CSS、网络、定时器、事件循环、进程调度。这些都由宿主（例如 Blink 与 Chromium 的各服务）提供。Node.js 用 V8 加自己的宿主能力，所以它的“事件循环”又是另一套东西。</p>
+        </div>
+
+        <h3>从源码到机器码：一条分层流水线</h3>
+        <p>V8 不会一上来就把所有 JavaScript 编译成最高优化的机器码。那既慢又浪费内存。它采用的是一条分层、按热度升级的路线：</p>
+        <div class="tier-flow">
+          <div class="tier-step">
+            <span class="tier-num">TIER 01</span>
+            <h4>解析</h4>
+            <p>源码经过词法/语法分析生成 AST。函数体可能被延后完整解析，避免为不执行的代码付出代价。</p>
+          </div>
+          <div class="tier-step">
+            <span class="tier-num">TIER 02</span>
+            <h4>Ignition 字节码</h4>
+            <p>先快速编译成字节码，由解释器执行；同时收集类型反馈与执行计数。</p>
+          </div>
+          <div class="tier-step">
+            <span class="tier-num">TIER 03</span>
+            <h4>基线 / 中端优化</h4>
+            <p>热点函数按版本可能由 Sparkplug、Maglev 等层级编译成更快的代码，缩短“解释到优化”的等待。</p>
+          </div>
+          <div class="tier-step">
+            <span class="tier-num">TIER 04</span>
+            <h4>TurboFan 顶级优化</h4>
+            <p>基于收集到的类型假设进行激进优化；假设不成立时触发去优化（deopt），退回较保守的执行方式。</p>
+          </div>
+        </div>
+        <p>具体有哪些 tier、何时触发，不同 V8 版本会调整，不必死记名字。真正重要的是：<strong>优化建立在类型反馈和猜测之上，猜测失败可以撤回到安全路径</strong>。这也是为什么“热代码”可能越来越快，而“一会儿数字一会儿字符串”的代码可能更容易去优化。</p>
+
+        <h3>为什么对象要有“形状”</h3>
+        <p>在 V8 里，属性访问不能每次都靠哈希表慢慢查。对于用同样方式创建的对象，V8 会为它们维护相同的“形状”（Hidden Class，也称 Map）：属性名、属性位置、类型信息都记在这张形状表里。对象实例只保存自己的值。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">same-shape.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function Person(name, age) {
+  this.name = name
+  this.age = age
+}
+
+const ada = new Person('Ada', 36)
+const linus = new Person('Linus', 56)
+// 相同的属性、相同的添加顺序：更容易共享形状
+// 属性访问处可以放入内联缓存（IC），记住“上次在哪里找到”</code></pre>
+        </div>
+        <p>如果开发时随意给对象增删属性、改变属性顺序或频繁改变字段类型，形状会分叉，内联缓存可能退化为多态甚至超多态（megamorphic），访问就更像“通用查找”。这不是说不能动态加属性，而是说：<strong>热路径上的对象，结构越稳定越好</strong>。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">deopt.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>function add(a, b) {
+  return a + b
+}
+
+add(1, 2)
+add(3, 4)
+add('1', '2') // 类型假设被打破，优化代码可能需要去优化</code></pre>
+        </div>
+        <p>这里不是说写 <code>add(1, 2)</code> 就一定比写字符串拼接更快，也不是鼓励为了迎合 JIT 把代码写得难读。正确的心智模型是：<strong>稳定、可预测的数据形态有助于引擎做优化；真正的性能问题要用测量来发现</strong>。</p>
+
+        <h3>垃圾回收：从根出发，找到仍然可达的对象</h3>
+        <p>V8 使用追踪式垃圾回收：从根（全局对象、当前调用栈中的引用、内部句柄等）出发，沿引用关系遍历，标记可达对象；不可达的就成为回收候选。它不是“引用计数归零就立刻释放”，所以对象之间的循环引用只要整体不可达，依然可以被回收。</p>
+        <ul>
+          <li><strong>新生代 / New Space</strong>：新对象大多先分配在这里。存活率低，常用复制式的 Scavenger 回收：把活对象复制到另一半空间，剩下的大片空间直接回收。</li>
+          <li><strong>老生代 / Old Space</strong>：经历过多次回收仍存活的对象会被提升上来。这里通常使用标记—清除 / 标记—压缩等算法，处理存活率更高的堆。</li>
+          <li><strong>并发与增量</strong>：V8 会在后台线程做并发标记、并发清除等工作，也使用增量标记来缩短停顿；但“并发”不等于“你的 JS 与 GC 同时改堆”，仍然需要写屏障、同步和一定的暂停阶段。</li>
+          <li><strong>大对象与外部内存</strong>：大对象可能进入专门空间；ArrayBuffer 等外部内存也会影响整体内存压力。</li>
+        </ul>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">release.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>let cache = new Array(1_000_000).fill(1)
+
+cache = null
+// 只是去掉了一个引用。
+// 对象什么时候被回收，由 GC 策略决定，JS 无法精确控制。</code></pre>
+        </div>
+        <div class="callout callout--warn">
+          <strong>不要指望 WeakRef 或 FinalizationRegistry 提供“立即释放”</strong>
+          <p>弱引用不会阻止回收，但回收时机完全不确定；<code>FinalizationRegistry</code> 的回调也不保证在页面关闭前执行。它们适合做缓存、辅助统计之类的“可选清理”，不适合作为资源释放的唯一保证。显式关闭文件、取消请求、移除监听器，仍然是代码自己的责任。</p>
+        </div>
+        <p>常见的内存问题包括：全局变量或缓存无限增长、脱离 DOM 的节点仍被 JS 引用、定时器和事件监听器没有清理、闭包意外捕获大对象、大量分配造成频繁 Minor GC。用 DevTools 的 Memory 面板、Heap Snapshot 和分配时间线来定位，比凭直觉猜测可靠得多。</p>
+
+        <h3>V8 与事件循环的接缝</h3>
+        <p>最后把这一节接回第 02 节：V8 在宿主安排的时间点进入你的代码，执行到调用栈清空；宿主随后处理微任务检查点，再决定是否渲染、取下一个任务。JIT 编译和 GC 可以在后台线程上做一些工作，但它们<strong>不会</strong>让你的同一段 JavaScript 回调并发执行，也不会把“同步阻塞”变成“异步”。</p>
+        <p>所以主线程的黄金法则是：<strong>让每次执行都短</strong>。CPU 密集计算交给 Worker；大量 DOM 更新分帧处理；微任务里不要无限递归；避免布局抖动和分配风暴。这些原则的底层原因，都能从“任务—微任务—渲染机会”的排班表里找到。</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="rendering" aria-labelledby="rendering-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 04 <span>渲染</span></p>
+        <span class="chapter-ghost" aria-hidden="true">04</span>
+        <h2 id="rendering-title">从 HTML 到像素：<span class="nowrap">一帧是怎么长出来的</span></h2>
+        <p class="lead">JavaScript 改完 DOM 只是“改了数据”。浏览器还要把这些数据变成结构、尺寸、绘制指令、图层与最终像素。中间每一步，都可能成为卡顿的来源。</p>
+      </header>
+      <div class="prose">
+        <p>课程里常把关键渲染路径画成 <code>DOM + CSSOM → Render Tree → Layout → Paint</code>。这是很好的入门模型。现代浏览器内部会有更细的树与阶段（例如样式树、布局树、fragment tree、pre-paint 等），但作为开发者，先抓住这条主干就够了：</p>
+        <div class="flow-line"><b>HTML</b> → 解析 → <b>DOM</b>　　 <b>CSS</b> → 解析 → <b>CSSOM</b>　　 DOM + CSSOM → <b>样式</b> → <b>布局</b> → <b>绘制</b> → <b>合成</b> → 像素</div>
+
+        <h3>解析：一边读，一边搭</h3>
+        <p>HTML 解析器是<strong>增量、流式</strong>的：它不等整个文件下载完，而是一边接收字节，一边用 tokenizer 产出标签与文本 token，再由 tree builder 把节点挂到 DOM 树上。HTML 还允许“容错式”解析，所以你少写一个闭合标签，页面通常也不会直接报错。</p>
+        <p>解析过程中，浏览器会运行一个<strong>预加载扫描器</strong>：当主解析器被脚本等资源卡住时，它继续向前扫描 HTML，提前发现图片、样式表、脚本等 URL，先发起请求。这就是为什么顶部的一个同步脚本不一定完全拖住后面所有资源的下载。</p>
+        <p>但预加载只能“先发现、先下载”，不能替你决定执行顺序。真正决定阻塞行为的是脚本与样式表的加载方式：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>写法</th><th>对解析 / 渲染的影响</th><th>执行时机</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>&lt;script src="app.js"&gt;&lt;/script&gt;</code></td>
+                <td><strong>阻塞 HTML 解析</strong>，直到下载并执行完；内联脚本也会立即占用解析器</td>
+                <td>下载执行完再继续解析后面的 HTML</td>
+              </tr>
+              <tr>
+                <td><code>&lt;script defer src="app.js"&gt;&lt;/script&gt;</code></td>
+                <td>下载与解析并行，不因下载而暂停解析</td>
+                <td>解析完成后、<code>DOMContentLoaded</code> 之前执行；多个 defer 保持顺序</td>
+              </tr>
+              <tr>
+                <td><code>&lt;script async src="app.js"&gt;&lt;/script&gt;</code></td>
+                <td>下载与解析并行；执行时仍会占用主线程，可能打断解析</td>
+                <td>下载好就尽快执行；不保证多个 async 脚本的顺序</td>
+              </tr>
+              <tr>
+                <td><code>&lt;script type="module"&gt;</code></td>
+                <td>模块脚本默认具有 defer 语义；静态依赖会先被解析</td>
+                <td>默认在解析后执行；加 <code>async</code> 则按模块依赖图与可用时机执行</td>
+              </tr>
+              <tr>
+                <td><code>&lt;link rel="stylesheet"&gt;</code></td>
+                <td><strong>阻塞渲染</strong>；后续脚本通常会等待样式表就绪再执行</td>
+                <td>在页面绘制前应用样式；脚本可能要读取样式，所以需要 CSSOM 先可用</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>注意“阻塞解析”和“阻塞渲染”不是同一个概念。HTML 解析被暂停，DOM 就暂时停止生长；样式表就绪前页面不画，但 DOM 可以继续解析。脚本执行会同时牵动两边，因为脚本既可能修改 DOM，也可能查询样式。</p>
+
+        <h3>一条渲染管线：从数据到像素</h3>
+        <p>下面的互动实验把主干拆成八站。每一步都标出了它接收什么、产出什么，以及最容易卡在哪里。</p>
+        <div class="lab" id="pipeLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 03</p>
+              <h3>渲染管线逐站走</h3>
+              <p class="lab-sub">从解析到送显，点击任意一站，或按“下一步”顺序观察。</p>
+            </div>
+            <span class="lab-code-tag">Main thread → Compositor → GPU</span>
+          </div>
+          <div class="pipe-track" id="pipeTrack" role="group" aria-label="渲染管线阶段">
+            <button class="pipe-node is-active" type="button" data-stage="0" aria-pressed="true"><span class="n">01</span>解析 HTML</button>
+            <button class="pipe-node" type="button" data-stage="1" aria-pressed="false"><span class="n">02</span>解析 CSS</button>
+            <button class="pipe-node" type="button" data-stage="2" aria-pressed="false"><span class="n">03</span>样式计算</button>
+            <button class="pipe-node" type="button" data-stage="3" aria-pressed="false"><span class="n">04</span>布局</button>
+            <button class="pipe-node" type="button" data-stage="4" aria-pressed="false"><span class="n">05</span>绘制</button>
+            <button class="pipe-node" type="button" data-stage="5" aria-pressed="false"><span class="n">06</span>分层 / 提交</button>
+            <button class="pipe-node" type="button" data-stage="6" aria-pressed="false"><span class="n">07</span>栅格化</button>
+            <button class="pipe-node" type="button" data-stage="7" aria-pressed="false"><span class="n">08</span>合成 / 显示</button>
+          </div>
+          <div class="pipe-detail" id="pipeDetail" aria-live="polite"></div>
+          <div class="lab-controls">
+            <button class="lab-btn" id="pipePrev" type="button">← 上一步</button>
+            <button class="lab-btn lab-btn--primary" id="pipeNext" type="button">下一步 →</button>
+            <button class="lab-btn" id="pipeReset" type="button">重置</button>
+            <span class="lab-step" id="pipeStep">步骤 1 / 8</span>
+          </div>
+          <p class="lab-note">不同浏览器与不同资料对阶段的命名、拆分顺序略有差异；有些绘制工作可以延迟或跳过。理解“每一站解决什么问题”比背名称更重要。</p>
+        </div>
+
+        <h3>重排、重绘与合成：改什么，触发哪一段</h3>
+        <p>当你修改样式或 DOM 后，浏览器不会立刻把所有阶段跑一遍；它会把失效标记记下来，等合适的时机批量处理。但如果 JavaScript 在修改之后立刻读取需要最新几何信息的属性（如 <code>offsetWidth</code>），浏览器就只能<strong>同步</strong>把样式与布局算出来。这就是所谓的强制同步布局。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>改动类型</th><th>常见属性 / 操作</th><th>通常要经过的阶段</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>布局（重排）</strong></td>
+                <td><code>width</code>、<code>height</code>、<code>top</code>、<code>left</code>、<code>margin</code>、<code>padding</code>、字体、<code>display</code>、插入节点</td>
+                <td>样式 → 布局 → 绘制 → 合成</td>
+              </tr>
+              <tr>
+                <td><strong>绘制（重绘）</strong></td>
+                <td><code>color</code>、<code>background</code>、<code>box-shadow</code>、<code>border-color</code>、<code>visibility</code></td>
+                <td>样式 → 绘制 → 合成（通常不需要重新布局）</td>
+              </tr>
+              <tr>
+                <td><strong>合成</strong></td>
+                <td><code>transform</code>、<code>opacity</code> 等可交由合成器处理的属性</td>
+                <td>在图层已准备好的前提下，可能只更新合成，不占用主线程</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">layout-thrashing.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>// 反面教材：读 → 写 → 读 → 写，每次读取都可能逼浏览器立刻布局
+cards.forEach((card) => {
+  card.style.width = card.offsetWidth + 10 + 'px'
+})
+
+// 更好的做法：先批量读，再批量写
+const widths = cards.map((card) => card.offsetWidth)
+cards.forEach((card, i) => {
+  card.style.width = widths[i] + 10 + 'px'
+})</code></pre>
+        </div>
+        <p>注意不要把这理解成“只有 width 才会重排”。任何影响几何或布局关系的改动都可能触发；也不要以为“transform 一定免费”——它通常对合成器友好，但如果在它之后立刻读取布局信息，或者元素没有被合适地组织为合成内容，依然可能需要主线程参与。</p>
+
+        <h3>合成线程：为什么有些滚动与动画更顺</h3>
+        <p>主线程负责执行 JS、样式计算、布局与生成绘制指令，但它不是每帧的唯一工人。渲染进程里还有<strong>合成线程</strong>：它接收主线程提交的图层信息与绘制结果，安排滚动、合成层动画和提交。栅格线程把绘制指令变成 tile 像素，GPU 进程再把图层合成为最终画面。</p>
+        <p>这意味着：如果一个元素的滚动或 <code>transform</code>/<code>opacity</code> 动画已经由合成器接手，即使主线程正在忙，它仍可能保持顺滑。但反面也有代价：</p>
+        <ul>
+          <li><strong>图层不是越多越好</strong>：过多合成层会增加显存与合成成本；不要为了“加速”给所有元素乱加 <code>will-change</code>。</li>
+          <li><strong>非被动事件监听器会阻塞滚动</strong>：如果给 <code>touchstart</code>/<code>touchmove</code>/<code>wheel</code> 注册了非 passive 监听器，合成器可能需要等主线程判断是否 <code>preventDefault()</code>，从而拖慢滚动。只在需要阻止默认行为时才使用非 passive，否则加上 <code>{ passive: true }</code>。</li>
+          <li><strong>视觉状态与数据状态分开</strong>：在 rAF 里集中更新视觉；网络请求、解析等非视觉任务尽量交给 Worker 或拆分到多个任务。</li>
+        </ul>
+
+        <h3>调试与度量：先看工具，再谈优化</h3>
+        <p>浏览器给了不少“透视镜”：DevTools 的 <strong>Performance</strong> 面板看主线程时间线与长任务，<strong>Rendering</strong> 面板观察 paint / layout 闪烁与滚动区域，<strong>Layers</strong> 面板看合成层，<strong>Memory</strong> 面板看堆与分配。不要让“优化”变成猜测。</p>
+        <p>常见的用户可感知指标包括：<strong>FCP</strong>（首次内容绘制）、<strong>LCP</strong>（最大内容绘制）、<strong>CLS</strong>（布局偏移）、<strong>INP</strong>（交互到下一次绘制）以及实验室指标 <strong>TBT</strong>（总阻塞时间）。它们分别对应加载、稳定性、响应性等不同侧面；不要用单一指标给整页下结论。</p>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">long-tasks.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const observer = new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    if (entry.duration &gt;= 50) {
+      console.log('长任务', entry.startTime, entry.duration)
+    }
+  }
+})
+
+observer.observe({ type: 'longtask', buffered: true })</code></pre>
+        </div>
+        <p>超过 50ms 的主线程任务常被视为“长任务”：它意味着浏览器在这段时间里很难及时响应输入或绘制下一帧。优化方向不是把所有任务都变短就完事，而是让关键交互尽量不被它们挡住：拆分任务、让出主线程、降低样式/布局范围、控制图层数量、减少无效重绘。</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="ipc" aria-labelledby="ipc-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 05 <span>通信</span></p>
+        <span class="chapter-ghost" aria-hidden="true">05</span>
+        <h2 id="ipc-title">进程、线程与 IPC：<span class="nowrap">跨过那道墙</span></h2>
+        <p class="lead">进程隔离保护了系统，也带来了代价：渲染进程不能直接读文件、不能直接开套接字，甚至不能直接拿另一个进程里的对象。所有跨墙协作，都要靠消息、句柄或共享内存。</p>
+      </header>
+      <div class="prose">
+        <div class="callout">
+          <strong>为什么不让渲染进程直接做一切</strong>
+          <p>渲染进程执行的是来自网页的、不可信的代码。如果它可以直接访问文件系统、任意网络或浏览器内部对象，一个 XSS 就可能升级成系统级风险。因此现代浏览器把渲染进程放进沙箱，把网络、文件、权限、GPU 等能力收进更特权的进程，由它们校验并转发请求。这套设计的关键词是：<strong>最小权限、消息校验、站点隔离</strong>。</p>
+        </div>
+
+        <h3>Chromium 的 IPC 底座：Mojo</h3>
+        <p>现代 Chromium 的跨进程通信主要建立在 <strong>Mojo</strong> 上。可以把它理解成一套跨进程的“对象与管道”系统：进程之间建立消息管道，通过生成的接口绑定发起异步调用，参数会被序列化，必要时随消息传递文件句柄、共享内存等能力。历史上的 legacy IPC 正在被 Mojo 取代，但设计目标是一致的：让跨进程调用在类型和权限边界上可控。</p>
+        <div class="card-grid">
+          <div class="info-card">
+            <span class="num">MESSAGE PIPE</span>
+            <h4>消息管道</h4>
+            <p>双向、异步、按顺序传递消息。调用方发出请求后先继续做自己的事，结果以后再来。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">INTERFACE</span>
+            <h4>接口与绑定</h4>
+            <p>用接口描述“能调用哪些方法”，由生成代码负责编码/解码与类型校验；接收端必须再次检查输入合法性。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">HANDLE / SHARED MEMORY</span>
+            <h4>大块数据</h4>
+            <p>小消息走管道；图片、帧、文件等大块数据常用共享内存、共享图像或数据管道，只传句柄与元数据。</p>
+          </div>
+          <div class="info-card">
+            <span class="num">BROKER</span>
+            <h4>浏览器进程</h4>
+            <p>特权的浏览器进程充当中介，替渲染进程发起网络/文件操作，并在转交能力时做权限判断。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>数据形态</th><th>常见传递方式</th><th>直觉</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>控制消息、事件、命令</td><td>Mojo 消息 / 接口调用</td><td>像打电话说“帮我打开这个 URL”</td></tr>
+              <tr><td>大块像素、帧、位图</td><td>共享内存 / 共享图像</td><td>不把整幅画复印一份，把画室钥匙递过去</td></tr>
+              <tr><td>连续字节流</td><td>Mojo data pipe</td><td>像接一根水管，边流边读</td></tr>
+              <tr><td>文件、句柄等能力</td><td>传递句柄（Handle）</td><td>把一张受权限约束的通行证交给对方</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>一次导航：从地址栏到提交</h3>
+        <p>下面是简化版的主干，不展开缓存、重定向、Service Worker 的每个分支，但足以看到进程边界在哪里被跨过：</p>
+        <ol class="scene-steps">
+          <li class="scene-step">
+            <span class="scene-num">1</span>
+            <div class="scene-body"><strong>Browser：产生导航意图</strong><p>用户在地址栏回车或点击链接；浏览器进程决定这是一次页面导航，并做基础检查。</p><span class="scene-channel">Browser UI</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">2</span>
+            <div class="scene-body"><strong>Network：把 URL 变成字节流</strong><p>网络服务处理 DNS、TCP/TLS 与 HTTP；拿回响应头与正文。渲染进程不直接持有套接字。</p><span class="scene-channel">IPC → Network service</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">3</span>
+            <div class="scene-body"><strong>Browser：选择或创建渲染进程</strong><p>根据站点关系、隔离策略、已有进程与资源状况，决定由哪个 Renderer 承载这个页面，必要时进行进程交换。</p><span class="scene-channel">Site Isolation</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">4</span>
+            <div class="scene-body"><strong>Commit：把响应交给渲染进程</strong><p>提交导航后，Browser 的地址栏与历史更新；Renderer 开始解析 HTML、请求子资源、执行脚本。</p><span class="scene-channel">Mojo commit</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">5</span>
+            <div class="scene-body"><strong>Renderer：构建、布局、绘制</strong><p>DOM/CSSOM、样式、布局、绘制在主线程发生；子资源继续通过网络服务获取；Worker 可承担非 DOM 工作。</p><span class="scene-channel">Main thread + workers</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">6</span>
+            <div class="scene-body"><strong>Compositor / GPU：把帧送出去</strong><p>主线程提交图层与绘制结果；合成线程、栅格线程与 GPU 进程完成每帧的生产与显示。</p><span class="scene-channel">Shared memory / GPU</span></div>
+          </li>
+        </ol>
+
+        <h3>输入与帧：两条经常被混淆的路径</h3>
+        <p><strong>输入路径</strong>：操作系统把点击/触摸/滚轮事件交给浏览器进程；浏览器把事件路由到对应渲染进程。渲染进程的合成器先做命中测试：如果滚动或手势可以由合成器处理，就走快路径；如果需要页面监听器或会触发 JS，则把事件作为任务交给主线程。主线程执行监听器、修改状态、产生微任务；下一帧再走样式、布局、绘制与提交。非 passive 的监听器会让合成器“等主线程发话”，这就是滚动卡顿的常见来源之一。</p>
+        <p><strong>帧路径</strong>：主线程把绘制指令、图层信息提交给合成线程；合成线程决定哪些内容可以独立滚动/动画，栅格线程把内容转成 tile，GPU 进程按图层合成并在显示节奏下送显。这样，合成器可以在一段时间内不依赖主线程继续出帧；但主线程一旦生产不出新的内容，页面在用户看来仍然会“卡”。</p>
+
+        <h3>Web 开发者能直接碰到的边界</h3>
+        <p>页面里的很多 API 其实是跨进程系统的外壳。下面这些原语最值得理解：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>原语</th><th>边界</th><th>数据如何过去</th><th>关键点</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>postMessage</code> / <code>MessagePort</code></td><td>窗口、iframe、Worker、Service Worker 之间</td><td>结构化克隆；Transferable 可转移所有权</td><td>异步；不会共享普通的 JS 对象</td></tr>
+              <tr><td><code>Worker</code></td><td>渲染进程内的另一线程 / 事件循环</td><td>消息 + 结构化克隆 / 转移</td><td>没有 DOM；CPU 并行；自己也要避免长任务</td></tr>
+              <tr><td><code>SharedArrayBuffer</code></td><td>多个代理（线程/进程）</td><td>真正共享同一块内存</td><td>需要跨源隔离；必须用 <code>Atomics</code> 等做同步</td></tr>
+              <tr><td><code>fetch</code> / 资源加载</td><td>Renderer → Network service</td><td>请求/响应消息、数据流</td><td>异步；受 CORS、混合内容、权限策略约束</td></tr>
+              <tr><td>DOM 更新 → 帧</td><td>Main thread → Compositor → GPU</td><td>绘制指令、图层、共享内存/图像</td><td>主线程效率决定内容生产速度</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">transfer.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>const buffer = new ArrayBuffer(1024)
+
+// 第二个参数是 transfer list：
+// 把 buffer 的所有权交给 Worker，发送方不再能访问它
+worker.postMessage(buffer, [buffer])
+
+console.log(buffer.byteLength) // 0：所有权已经转移</code></pre>
+        </div>
+        <div class="codeblock">
+          <div class="code-head"><span class="code-file">shared-memory.js</span><button class="copy-btn" type="button">复制</button></div>
+          <pre><code>// 页面需要跨源隔离（COOP/COEP）才能使用 SharedArrayBuffer
+const shared = new SharedArrayBuffer(4)
+const view = new Int32Array(shared)
+
+// 多个 Worker 可以读写同一块内存；
+// 普通读写会互相竞争，需要 Atomics 做同步或原子操作
+Atomics.add(view, 0, 1)</code></pre>
+        </div>
+        <p>“转移所有权”和“共享内存”是两种不同模型：前者把一个可转移对象的所有权搬过去，发送方失去它；后者是同一块内存被多方同时看到，因此必须面对数据竞争与同步问题。结构化克隆则更常见：值被序列化成一份新副本，对象引用关系不会跨边界保留。</p>
+
+        <h3>把通信场景连起来</h3>
+        <div class="lab" id="sceneLab">
+          <div class="lab-head">
+            <div>
+              <p class="lab-kicker">Interactive · 04</p>
+              <h3>三个跨边界场景</h3>
+              <p class="lab-sub">切换场景，看看一条指令、一个点击或一次 postMessage，分别穿过哪些角色。</p>
+            </div>
+            <span class="lab-code-tag">简化版 · 实现细节因浏览器而异</span>
+          </div>
+          <div class="scene-tabs" role="tablist" aria-label="跨进程场景">
+            <button class="scene-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="scene-navigate" data-scene="navigate">页面导航</button>
+            <button class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-input" data-scene="input">一次点击</button>
+            <button class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-post" data-scene="post">postMessage</button>
+          </div>
+          <div class="scene-panel" id="scene-navigate" role="tabpanel" data-scene-panel="navigate">
+            <ol class="scene-steps">
+              <li class="scene-step"><span class="scene-num">1</span><div class="scene-body"><strong>Browser 决定导航</strong><p>解析用户输入或链接，检查 URL 与当前进程的关系。</p><span class="scene-channel">Browser process</span></div></li>
+              <li class="scene-step"><span class="scene-num">2</span><div class="scene-body"><strong>Network 获取资源</strong><p>DNS、连接、TLS、HTTP 缓存与响应体处理发生在网络服务。</p><span class="scene-channel">Mojo + network service</span></div></li>
+              <li class="scene-step"><span class="scene-num">3</span><div class="scene-body"><strong>选择或切换 Renderer</strong><p>跨站时很可能需要新的渲染进程；同站则可能复用已有进程。</p><span class="scene-channel">Site Isolation</span></div></li>
+              <li class="scene-step"><span class="scene-num">4</span><div class="scene-body"><strong>Commit 后开始解析</strong><p>响应交给渲染进程，HTML 解析、子资源加载与脚本执行开始。</p><span class="scene-channel">Commit</span></div></li>
+              <li class="scene-step"><span class="scene-num">5</span><div class="scene-body"><strong>帧提交与显示</strong><p>Renderer 主线程生产绘制结果，合成器与 GPU 生产并展示像素。</p><span class="scene-channel">Compositor / GPU</span></div></li>
+            </ol>
+          </div>
+          <div class="scene-panel" id="scene-input" role="tabpanel" data-scene-panel="input" hidden>
+            <ol class="scene-steps">
+              <li class="scene-step"><span class="scene-num">1</span><div class="scene-body"><strong>OS → Browser</strong><p>鼠标/触摸事件先到达浏览器进程，再路由给目标渲染进程。</p><span class="scene-channel">OS input</span></div></li>
+              <li class="scene-step"><span class="scene-num">2</span><div class="scene-body"><strong>Compositor 命中测试</strong><p>渲染进程的合成器判断命中了哪个图层：滚动/手势可能走快路径。</p><span class="scene-channel">Compositor thread</span></div></li>
+              <li class="scene-step"><span class="scene-num">3</span><div class="scene-body"><strong>需要 JS 时交给主线</strong><p>事件作为任务进入主线程事件循环；监听器执行、微任务清空。</p><span class="scene-channel">Task queue</span></div></li>
+              <li class="scene-step"><span class="scene-num">4</span><div class="scene-body"><strong>下一帧更新画面</strong><p>样式、布局、绘制在主线程发生，随后提交给合成器。</p><span class="scene-channel">rAF → style → layout → paint</span></div></li>
+              <li class="scene-step"><span class="scene-num">5</span><div class="scene-body"><strong>GPU 送显</strong><p>栅格化与图层合成完成后，在下一次显示节奏送到屏幕。</p><span class="scene-channel">Raster / GPU</span></div></li>
+            </ol>
+          </div>
+          <div class="scene-panel" id="scene-post" role="tabpanel" data-scene-panel="post" hidden>
+            <ol class="scene-steps">
+              <li class="scene-step"><span class="scene-num">1</span><div class="scene-body"><strong>发送方调用 postMessage</strong><p>参数按结构化克隆规则序列化，或按 transfer list 转移可转移对象。</p><span class="scene-channel">Structured Clone / Transfer</span></div></li>
+              <li class="scene-step"><span class="scene-num">2</span><div class="scene-body"><strong>消息跨边界</strong><p>同一进程内可能只经过线程/事件循环；跨进程则经 Mojo 由浏览器/IO 路径转交。</p><span class="scene-channel">Mojo / task queue</span></div></li>
+              <li class="scene-step"><span class="scene-num">3</span><div class="scene-body"><strong>接收方把它当作任务</strong><p>接收方的事件循环在合适时机处理 <code>message</code> 事件；不是立刻同步回调。</p><span class="scene-channel">Receiver event loop</span></div></li>
+              <li class="scene-step"><span class="scene-num">4</span><div class="scene-body"><strong>如果共享内存，则另行同步</strong><p>SharedArrayBuffer 不走克隆；多个线程看到同一块内存，需要 Atomics 等机制协调。</p><span class="scene-channel">Shared memory</span></div></li>
+            </ol>
+          </div>
+        </div>
+        <p>IPC 不是免费的：进程边界意味着序列化、复制或共享内存管理、上下文切换与调度等待。设计上能做的是：<strong>不要频繁发送大消息、不要用聊天式 IPC 传递大量小请求、把大块数据处理放到合适的线程/进程、用流与共享内存替代整块复制</strong>。这也是为什么浏览器的帧数据不是“每帧都发一条包含所有像素的大消息”，而是通过更高效的内存与句柄机制来传递。</p>
+        <p>最后别忘了安全：渲染进程是被隔离的，但它仍然可能被攻击。站点隔离、沙箱与 IPC 校验并不是“性能优化”，而是浏览器安全模型的地基。理解这一点，也就能理解为什么有些看起来“直接调用”的浏览器能力，实际要绕一圈。</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="journey" aria-labelledby="journey-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 06 <span>整合</span></p>
+        <span class="chapter-ghost" aria-hidden="true">06</span>
+        <h2 id="journey-title">把镜头拉回用户：<span class="nowrap">一次点击到一帧像素</span></h2>
+        <p class="lead">现在把前面的零件接起来。下一次你调试“点击后有点慢”“动画不太顺”“首屏白了一下”时，可以在脑子里沿着这条线定位。</p>
+      </header>
+      <div class="prose">
+        <h3>从点击到下一次绘制</h3>
+        <ol class="scene-steps">
+          <li class="scene-step">
+            <span class="scene-num">1</span>
+            <div class="scene-body"><strong>输入到达浏览器进程</strong><p>操作系统把输入事件交给浏览器；浏览器判断它属于浏览器 UI 还是页面内容，并路由给对应的渲染进程。</p><span class="scene-channel">OS → Browser</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">2</span>
+            <div class="scene-body"><strong>渲染进程的合成器先看命中</strong><p>滚动、手势在合成器快路径上时，不必等待主线程；需要页面监听器时，事件会被排入主线程。</p><span class="scene-channel">Compositor hit test</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">3</span>
+            <div class="scene-body"><strong>事件循环执行回调</strong><p>监听器作为任务在主线程运行，同步代码执行到栈空；Promise 等微任务随后清空。回调太长，输入就没有及时响应。</p><span class="scene-channel">Task → Microtasks</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">4</span>
+            <div class="scene-body"><strong>样式与布局失效</strong><p>DOM/样式改动标记失效；浏览器在下一帧的渲染机会中批量处理。同步读取几何属性会强制提前布局。</p><span class="scene-channel">Style invalidation</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">5</span>
+            <div class="scene-body"><strong>rAF → 布局 → 绘制</strong><p>下一帧先运行 rAF 回调，再完成样式计算、布局与绘制；这里的代价决定主线程能否按时产出帧。</p><span class="scene-channel">Update the rendering</span></div>
+          </li>
+          <li class="scene-step">
+            <span class="scene-num">6</span>
+            <div class="scene-body"><strong>提交、栅格、合成、显示</strong><p>主线程把图层与绘制结果交给合成器；栅格线程与 GPU 进程生产 tile 并合成画面，在合适的显示节奏送到屏幕。</p><span class="scene-channel">Commit → Raster → GPU → Display</span></div>
+          </li>
+        </ol>
+
+        <h3>卡顿地图：先判断卡在哪一层</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>用户感受</th><th>常见原因</th><th>先看什么</th><th>优化方向</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>点击/输入延迟</strong></td>
+                <td>主线程长任务、重事件处理器、非 passive 监听器、微任务风暴</td>
+                <td>Performance 时间线、INP、Long Tasks</td>
+                <td>拆分任务、让出主线程、passive 监听、把纯计算搬进 Worker</td>
+              </tr>
+              <tr>
+                <td><strong>动画 / 滚动掉帧</strong></td>
+                <td>布局/绘制太重、强制同步布局、图层过多、GC 抖动</td>
+                <td>Performance、Rendering、Layers、Memory</td>
+                <td>用 transform/opacity、批量读写、控制图层、减少分配</td>
+              </tr>
+              <tr>
+                <td><strong>首屏白屏 / 内容慢</strong></td>
+                <td>网络慢、阻塞脚本、阻塞样式、解析与 JS 工作太多</td>
+                <td>Network、Performance、FCP/LCP</td>
+                <td>预加载关键资源、defer/async、代码拆分、减少首屏 JS</td>
+              </tr>
+              <tr>
+                <td><strong>页面内容跳动</strong></td>
+                <td>图片/媒体没有预留尺寸、异步插入内容、字体替换</td>
+                <td>Performance、CLS</td>
+                <td>给媒体设尺寸、预留占位、谨慎插入顶部内容、字体策略</td>
+              </tr>
+              <tr>
+                <td><strong>内存持续增长</strong></td>
+                <td>脱离 DOM 的引用、未清理的定时器/监听器、无限缓存、闭包捕获</td>
+                <td>Memory、Heap Snapshot、Allocation Timeline</td>
+                <td>解除引用、清理副作用、限制缓存、定位保留路径</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>六个常见误区</h3>
+        <div class="myth-grid">
+          <div class="myth-card">
+            <span class="myth-wrong">“事件循环是 V8 实现的。”</span>
+            <p class="myth-fix">V8 只执行宿主安排的工作；浏览器与 Node.js 各自实现自己的事件循环与调度策略。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“一个标签页就是一个进程。”</span>
+            <p class="myth-fix">标签页可能涉及多个渲染进程；跨站 iframe 在 Site Isolation 下尤其可能独立成进程。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“Promise.then 是宏任务，只是优先级高。”</span>
+            <p class="myth-fix">它是微任务：在当前任务结束、调用栈清空后的微任务检查点执行，不会等到下一轮任务。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“改一下 DOM 就会立刻重排。”</span>
+            <p class="myth-fix">浏览器通常先标记失效，再在合适时机批量处理；只有读取需要最新布局的几何信息等情况才会强制同步布局。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“transform / opacity 永远不经过主线程。”</span>
+            <p class="myth-fix">它们通常对合成器友好，但能否交给合成器取决于图层、浏览器与具体改动；混合动画也可能触发布局或绘制。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“Web Worker 就是一个新进程。”</span>
+            <p class="myth-fix">Worker 通常是渲染进程内的线程：有独立的调用栈、事件循环与 V8 isolate，但共享进程内存，不属于独立的进程隔离。</p>
+          </div>
+          <div class="myth-card">
+            <span class="myth-wrong">“把变量设为 null，V8 就会立刻回收对象。”</span>
+            <p class="myth-fix">赋值只改变了一个引用。对象要等下一轮 GC 根据可达性判断；回收时机不可被 JS 精确控制。</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>一条实用的判断顺序</strong>
+          <p>先问“用户看到了什么”，再看“这是输入、渲染、网络还是内存问题”，最后才决定用哪个工具、改哪段代码。先测量，再优化；否则很容易对着一个不是瓶颈的地方优化半天。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="cheatsheet" aria-labelledby="cheatsheet-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 07 <span>速查</span></p>
+        <span class="chapter-ghost" aria-hidden="true">07</span>
+        <h2 id="cheatsheet-title">一张纸，<span class="nowrap">带走整套主干</span></h2>
+        <p class="lead">知识不是把名词存起来，而是能沿着一条线把它们串起来。下面这张速查，适合面试前、写性能报告前，或者只是忘了“下一步是什么”的时候翻一眼。</p>
+      </header>
+      <div class="prose">
+        <div class="cheat-grid">
+          <div class="cheat-card">
+            <h4>事件循环</h4>
+            <ul>
+              <li>一趟：取任务 → 执行到栈空 → 清空微任务 → 渲染机会。</li>
+              <li>微任务：<code>Promise.then</code>、<code>await</code> 后续、<code>queueMicrotask</code>。</li>
+              <li>rAF 安排在下一帧绘制前，不是普通定时器。</li>
+              <li>长任务拖输入与帧；微任务可以饿死渲染。</li>
+            </ul>
+          </div>
+          <div class="cheat-card">
+            <h4>V8</h4>
+            <ul>
+              <li>解析 → 字节码（Ignition）→ 类型反馈 → 分层优化（Sparkplug/Maglev/TurboFan，随版本变化）。</li>
+              <li>形状（Hidden Class/Map）与内联缓存让属性访问更快；猜测失败会去优化。</li>
+              <li>GC 从根做可达性标记；新生代常用复制式回收，老生代用标记相关算法。</li>
+              <li>V8 不管 DOM、网络与事件循环；后台线程不会让你的 JS 回调并发。</li>
+            </ul>
+          </div>
+          <div class="cheat-card">
+            <h4>渲染</h4>
+            <ul>
+              <li>HTML → DOM；CSS → CSSOM；合并后进行样式、布局、绘制、合成。</li>
+              <li>同步脚本阻塞解析；样式表阻塞渲染；defer 保持顺序，async 不保证顺序。</li>
+              <li>几何变化 → 布局；外观变化 → 绘制；transform/opacity 更可能只走合成。</li>
+              <li>主线程生产帧内容；合成器、栅格线程与 GPU 合作送显。</li>
+            </ul>
+          </div>
+          <div class="cheat-card">
+            <h4>进程与 IPC</h4>
+            <ul>
+              <li>Browser、Renderer、Network、GPU、Utility 各有权限与职责；渲染进程在沙箱中。</li>
+              <li>Chromium 用 Mojo 管道与接口通信；大块数据用共享内存/句柄/数据管道。</li>
+              <li>网页侧：<code>postMessage</code> / <code>MessageChannel</code> / Worker；结构化克隆 vs Transferable。</li>
+              <li>SharedArrayBuffer 共享内存，需要跨源隔离与同步；跨进程不是免费午餐。</li>
+            </ul>
+          </div>
+        </div>
+
+        <p>如果只记一条线，就记这条：</p>
+        <div class="flow-line">输入/脚本 → <b>任务</b> → <b>微任务</b> → [<b>rAF</b>] → <b>样式</b> → <b>布局</b> → <b>绘制</b> → <b>提交</b> → <b>栅格</b> → <b>合成</b> → 屏幕</div>
+
+        <ul class="reading-list">
+          <li>
+            <a href="./http-evolution.html">HTTP 协议演进史</a>
+            <span>理解请求从浏览器到网络服务，再经历了怎样的协议演进。</span>
+          </li>
+          <li>
+            <a href="./js-prototype-chain-review.html">有事问祖先，直到问无可问 · JavaScript 原型链回顾</a>
+            <span>从对象模型继续深入到 V8 的形状、内联缓存与原型链。</span>
+          </li>
+          <li>
+            <a href="https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Event_loop" target="_blank" rel="noopener noreferrer">MDN · Event loop</a>
+            <span>再读一遍任务、微任务与事件循环的定义。</span>
+          </li>
+          <li>
+            <a href="https://web.dev/articles/rendering-performance" target="_blank" rel="noopener noreferrer">web.dev · Rendering performance</a>
+            <span>把渲染管线与浏览器性能优化串成一张工程地图。</span>
+          </li>
+          <li>
+            <a href="https://developer.chrome.com/blog/inside-browser-part1" target="_blank" rel="noopener noreferrer">Chrome Developers · Inside look at modern web browser</a>
+            <span>从 Chrome 架构视角看进程、导航与渲染进程内部。</span>
+          </li>
+          <li>
+            <a href="https://v8.dev/docs" target="_blank" rel="noopener noreferrer">V8 Docs</a>
+            <span>继续读 V8 的 JIT、GC、隐藏类与性能工具。</span>
+          </li>
+          <li>
+            <a href="https://chromium.googlesource.com/chromium/src/+/main/docs/mojo_and_services.md" target="_blank" rel="noopener noreferrer">Chromium Docs · Mojo and services</a>
+            <span>深入 Chromium 的进程间通信与 service 架构。</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="chapter" id="quiz" aria-labelledby="quiz-title">
+      <header class="chapter-head">
+        <p class="chapter-label">STAGE 08 <span>自测</span></p>
+        <span class="chapter-ghost" aria-hidden="true">08</span>
+        <h2 id="quiz-title">十道题，<span class="nowrap">检查你是不是真的懂了</span></h2>
+        <p class="lead">不要只凭“看起来熟”作答。每一题选完都会给出解释；想不起来时，回到对应章节再读一遍。</p>
+      </header>
+      <div class="prose">
+        <div class="quiz-dashboard">
+          <div class="quiz-dash-copy">
+            <h3>答对几题？</h3>
+            <p>每道题只能作答一次；全部完成后可以重置再来。</p>
+          </div>
+          <div class="quiz-score-wrap">
+            <span class="quiz-score" id="quizScore">0</span>
+            <span class="quiz-score-total">/ 10</span>
+          </div>
+        </div>
+        <div class="quiz-list" id="quizList">
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">01 · 运行环境</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">“事件循环”究竟由谁负责实现？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. V8 的编译器</button>
+              <button class="option" type="button" data-opt="B">B. 宿主环境：浏览器有自己的事件循环，Node.js 也有自己的</button>
+              <button class="option" type="button" data-opt="C">C. GPU 进程</button>
+              <button class="option" type="button" data-opt="D">D. CSS 引擎</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">V8 负责执行 JS（解析、JIT、堆、GC 等），但何时取任务、何时清空微任务、何时更新渲染，都取决于宿主。浏览器与 Node.js 的事件循环是两套实现。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="C">
+            <div class="quiz-meta"><span class="q-topic">02 · 输出顺序</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">下列代码的输出顺序是？<br><code>console.log('A'); setTimeout(() =&gt; console.log('B'), 0); Promise.resolve().then(() =&gt; console.log('C')); console.log('D')</code></p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. A B C D</button>
+              <button class="option" type="button" data-opt="B">B. A B D C</button>
+              <button class="option" type="button" data-opt="C">C. A D C B</button>
+              <button class="option" type="button" data-opt="D">D. A D B C</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">当前脚本任务先同步输出 A、D；脚本结束、栈清空后清空微任务，输出 C；定时器任务要等下一轮事件循环，最后输出 B。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">03 · 任务分类</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">下面哪一项属于微任务？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. <code>setTimeout</code> 的回调</button>
+              <button class="option" type="button" data-opt="B">B. <code>Promise.resolve().then</code> 的回调</button>
+              <button class="option" type="button" data-opt="C">C. 用户点击事件的监听器</button>
+              <button class="option" type="button" data-opt="D">D. <code>requestAnimationFrame</code> 的回调</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">Promise 的 then 回调、await 后续、<code>queueMicrotask</code> 都是微任务。定时器与点击回调是任务；rAF 属于渲染机会中的回调，也不是普通微任务。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">04 · 帧与 rAF</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">关于 <code>requestAnimationFrame</code>，哪一项最准确？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 每 16.7ms 必定执行一次，与屏幕刷新率无关</button>
+              <button class="option" type="button" data-opt="B">B. 浏览器在下一次渲染机会中，通常于样式/布局/绘制之前执行它</button>
+              <button class="option" type="button" data-opt="C">C. 它总在下一帧绘制完成之后执行</button>
+              <button class="option" type="button" data-opt="D">D. 它与 <code>setTimeout(fn, 16)</code> 完全等价</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">rAF 与浏览器的渲染节奏绑定，但刷新率、页面可见性、节流策略都会影响它。隐藏的标签页可能暂停；它也不是 16ms 定时器的替代品。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="C">
+            <div class="quiz-meta"><span class="q-topic">05 · 合成友好</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">下面哪种动画最有可能只交给合成器处理，而不触发主线程布局？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 改变 <code>width</code></button>
+              <button class="option" type="button" data-opt="B">B. 改变 <code>margin-left</code></button>
+              <button class="option" type="button" data-opt="C">C. 改变 <code>transform</code></button>
+              <button class="option" type="button" data-opt="D">D. 改变 <code>font-size</code></button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why"><code>transform</code>（以及 <code>opacity</code> 等）通常不会影响布局，可以在准备好的图层上由合成器处理。不过它并非无条件“零成本”；仍要结合图层与 DevTools 观察。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">06 · HTML 解析</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q"><code>&lt;head&gt;</code> 里一个普通的 <code>&lt;script src="app.js"&gt;</code> 默认会发生什么？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 它天然是 async 的，不阻塞 HTML 解析</button>
+              <button class="option" type="button" data-opt="B">B. 浏览器暂停 HTML 解析，等脚本下载并执行后再继续</button>
+              <button class="option" type="button" data-opt="C">C. 它天然是 defer 的，总是在 DOMContentLoaded 后执行</button>
+              <button class="option" type="button" data-opt="D">D. 它会等页面第一次渲染完成后再执行</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">默认的外链脚本是 parser-blocking 的：下载和执行都会挡住后续 HTML 解析。加上 <code>defer</code> 或 <code>async</code> 才会改变下载/执行时机；模块脚本默认带有 defer 语义。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="C">
+            <div class="quiz-meta"><span class="q-topic">07 · 多进程</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">关于现代浏览器的进程模型，哪一项正确？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 一个标签页永远只对应一个进程</button>
+              <button class="option" type="button" data-opt="B">B. 所有标签页必须共享一个渲染进程</button>
+              <button class="option" type="button" data-opt="C">C. 启用 Site Isolation 时，跨站 iframe 可能拥有独立的渲染进程</button>
+              <button class="option" type="button" data-opt="D">D. JavaScript 在 GPU 进程中执行</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">现代浏览器按站点/站点实例隔离渲染进程，跨站 iframe 可能独立成进程。JS 主线程在渲染进程里执行；GPU 进程主要管图形。具体实现因浏览器与版本而异。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">08 · 数据边界</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">关于 <code>worker.postMessage(buffer, [buffer])</code>，哪一项正确？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 所有数据都会被结构化克隆，发送方继续持有原来的 buffer</button>
+              <button class="option" type="button" data-opt="B">B. buffer 的所有权被转移，发送方随后访问不到它（<code>byteLength</code> 变为 0）</button>
+              <button class="option" type="button" data-opt="C">C. 两个线程共享同一块内存，不需要任何同步</button>
+              <button class="option" type="button" data-opt="D">D. postMessage 是同步调用，接收方立即执行</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">ArrayBuffer 是可转移对象：登记在 transfer list 后所有权转移，发送方会“失去”它。普通 postMessage 使用结构化克隆；需要真正共享则用 SharedArrayBuffer，并承担同步责任。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="C">
+            <div class="quiz-meta"><span class="q-topic">09 · V8 优化</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">下面哪种写法更有利于 V8 共享对象的隐藏类（Map），让属性访问更可预测？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 频繁 <code>delete</code> 属性来保持对象“新鲜”</button>
+              <button class="option" type="button" data-opt="B">B. 每个对象都用不同顺序添加属性</button>
+              <button class="option" type="button" data-opt="C">C. 用相同顺序初始化相同的属性集合</button>
+              <button class="option" type="button" data-opt="D">D. 把所有对象都挂到全局对象上</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">V8 通过形状（Hidden Class/Map）与内联缓存加速属性访问；相同属性、相同添加顺序更容易共享形状。动态增删、乱序与类型漂移可能让优化退化为通用路径。</p></div>
+          </article>
+          <article class="quiz-card" data-quiz data-answer="B">
+            <div class="quiz-meta"><span class="q-topic">10 · 垃圾回收</span><span class="q-state">未作答</span></div>
+            <p class="quiz-q">V8 的垃圾回收主要基于哪种思想？</p>
+            <div class="quiz-options">
+              <button class="option" type="button" data-opt="A">A. 只靠引用计数，计数归零就立刻回收</button>
+              <button class="option" type="button" data-opt="B">B. 从根出发标记可达对象，不可达对象再被回收</button>
+              <button class="option" type="button" data-opt="C">C. 每赋一次 <code>null</code> 就同步释放</button>
+              <button class="option" type="button" data-opt="D">D. 开发者可以调用强制 GC API 精确控制时机</button>
+            </div>
+            <div class="quiz-feedback" hidden><strong class="quiz-verdict"></strong><p class="quiz-why">V8 使用追踪式 GC：从根沿引用关系标记可达对象，不可达对象成为回收候选。循环引用只要整体不可达也能被回收；GC 时机不由 JS 精确控制。</p></div>
+          </article>
+        </div>
+        <div class="quiz-footer">
+          <p class="quiz-summary" id="quizSummary" role="status" aria-live="polite">完成 10 道题后，这里会显示结果。</p>
+          <button class="quiz-reset" id="quizReset" type="button">重新自测</button>
+        </div>
+        <p class="quiz-footnote">答错并不可怕；把错题和对应章节重新对照一次，比只记住四个选项字母有价值得多。</p>
+      </div>
+    </section>
+
+  </article>
+</div>
+</main>
+
+<footer class="site-footer">
+  <div>
+    <strong>深入浏览器机制</strong>
+    一次点击之后，浏览器到底做了什么？
+  </div>
+  <div class="footer-links">
+    <a href="./">文档库</a>
+    <a href="./http-evolution.html">HTTP 协议演进史</a>
+    <a href="./js-prototype-chain-review.html">原型链课程</a>
+    <a href="./js-prototype-gc-review.html">原型链与垃圾回收</a>
+  </div>
+</footer>
+
+<button class="to-top" id="toTop" type="button" aria-label="回到页面顶部">↑</button>
+
+<script>
+(function () {
+  "use strict";
+
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[character]));
+
+  /* ------------------------------------------------------------
+     1. 代码高亮与复制
+     ------------------------------------------------------------ */
+  const TOKEN_RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(function|const|let|var|return|new|class|extends|super|this|null|undefined|true|false|if|else|typeof|instanceof|throw|try|catch|for|while|of|in|delete|static|get|set|async|await)\b|\b(Object|Function|Array|String|Number|Boolean|Symbol|Reflect|Error|TypeError|Map|Set|JSON|console|Math|Proxy|PerformanceObserver|SharedArrayBuffer|Int32Array|Atomics|Worker|Promise)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_$][\w$]*)(?=\s*\()/g;
+
+  function highlightCode(codeEl) {
+    const source = codeEl.textContent;
+    TOKEN_RE.lastIndex = 0;
+    let html = "";
+    let last = 0;
+    let match;
+
+    while ((match = TOKEN_RE.exec(source)) !== null) {
+      if (match.index > last) {
+        html += escapeHTML(source.slice(last, match.index));
+      }
+
+      let className = "tok-call";
+      if (match[1]) {
+        className = "tok-com";
+      } else if (match[2]) {
+        className = "tok-str";
+      } else if (match[3]) {
+        className = "tok-kw";
+      } else if (match[4]) {
+        className = "tok-builtin";
+      } else if (match[5]) {
+        className = "tok-num";
+      }
+
+      html += `<span class="${className}">${escapeHTML(match[0])}</span>`;
+      last = TOKEN_RE.lastIndex;
+    }
+
+    html += escapeHTML(source.slice(last));
+    codeEl.innerHTML = html;
+    codeEl.dataset.highlighted = "true";
+  }
+
+  function highlightAll(root = document) {
+    $$("pre code", root).forEach((codeEl) => {
+      if (!codeEl.dataset.highlighted) {
+        highlightCode(codeEl);
+      }
+    });
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+
+    if (!copied) {
+      throw new Error("copy failed");
+    }
+  }
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest(".copy-btn");
+    if (!button) {
+      return;
+    }
+
+    const codeEl = button.closest(".codeblock")?.querySelector("pre code");
+    if (!codeEl) {
+      return;
+    }
+
+    const originalLabel = button.textContent;
+    try {
+      await copyText(codeEl.textContent);
+      button.textContent = "已复制";
+      button.classList.add("is-copied");
+    } catch (error) {
+      button.textContent = "复制失败";
+    }
+
+    window.setTimeout(() => {
+      button.textContent = originalLabel;
+      button.classList.remove("is-copied");
+    }, 1500);
+  });
+
+  /* ------------------------------------------------------------
+     2. 阅读进度、目录高亮与回到顶部
+     ------------------------------------------------------------ */
+  function initChrome() {
+    const scrollBar = $("#scrollBar");
+    const toTop = $("#toTop");
+    const navLinks = $$(".topnav a[href^='#'], .toc a[href^='#']");
+    const sections = $$(".chapter[id]");
+    let ticking = false;
+
+    function update() {
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+
+      if (scrollBar) {
+        scrollBar.style.transform = `scaleX(${ratio})`;
+      }
+      if (toTop) {
+        toTop.classList.toggle("is-visible", window.scrollY > 700);
+      }
+
+      let currentId = null;
+      sections.forEach((section) => {
+        const top = section.getBoundingClientRect().top + window.scrollY;
+        if (top - 150 <= window.scrollY) {
+          currentId = section.id;
+        }
+      });
+
+      navLinks.forEach((link) => {
+        const active = link.getAttribute("href") === `#${currentId}`;
+        link.classList.toggle("is-active", active);
+        if (active) {
+          link.setAttribute("aria-current", "location");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+    }
+
+    function onScroll() {
+      if (ticking) {
+        return;
+      }
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        update();
+        ticking = false;
+      });
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+
+    if (toTop) {
+      toTop.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      });
+    }
+
+    update();
+  }
+
+  /* ------------------------------------------------------------
+     3. 进程地图 tabs
+     ------------------------------------------------------------ */
+  function initProcessLab() {
+    const lab = $("#processLab");
+    if (!lab) {
+      return;
+    }
+
+    const tabs = $$(".process-tab", lab);
+    const panels = $$(".process-panel", lab);
+
+    function select(process) {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.process === process;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== process;
+      });
+    }
+
+    if (tabs.length === 0) {
+      return;
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => select(tab.dataset.process));
+    });
+    select(tabs[0].dataset.process);
+  }
+
+  /* ------------------------------------------------------------
+     4. 事件循环模拟器
+     ------------------------------------------------------------ */
+  function initEventLab() {
+    const lab = $("#eventLab");
+    if (!lab) {
+      return;
+    }
+
+    const steps = [
+      {
+        stack: ["script"],
+        micro: [],
+        task: [],
+        output: [],
+        line: null,
+        note: "浏览器开始执行这段脚本：它本身就是一个任务。"
+      },
+      {
+        stack: ["script"],
+        micro: [],
+        task: [],
+        output: ["A"],
+        line: 1,
+        note: "同步执行 console.log('A')：立刻输出 A。"
+      },
+      {
+        stack: ["script"],
+        micro: [],
+        task: ["timer → B"],
+        output: ["A"],
+        line: 2,
+        note: "setTimeout 把回调排入任务队列；它要等当前任务和微任务都结束，才会被下一轮事件循环取到。"
+      },
+      {
+        stack: ["script"],
+        micro: ["then → C"],
+        task: ["timer → B"],
+        output: ["A"],
+        line: 3,
+        note: "Promise.resolve() 已经是 fulfilled，then 回调被排入微任务队列。"
+      },
+      {
+        stack: ["script"],
+        micro: ["then → C", "micro → D"],
+        task: ["timer → B"],
+        output: ["A"],
+        line: 4,
+        note: "queueMicrotask 也把回调排入微任务队列，排在 C 后面。"
+      },
+      {
+        stack: ["script"],
+        micro: ["then → C", "micro → D"],
+        task: ["timer → B"],
+        output: ["A", "E"],
+        line: 5,
+        note: "同步执行 console.log('E')：输出 E。此时脚本任务即将结束。"
+      },
+      {
+        stack: [],
+        micro: ["then → C", "micro → D"],
+        task: ["timer → B"],
+        output: ["A", "E"],
+        line: null,
+        note: "当前任务结束，调用栈清空。进入微任务检查点：必须先把微任务队列清空，才能取下一个任务。"
+      },
+      {
+        stack: [],
+        micro: ["micro → D"],
+        task: ["timer → B"],
+        output: ["A", "E", "C"],
+        line: null,
+        note: "取出并执行 C，输出 C。微任务队列仍有 D，所以继续清空。"
+      },
+      {
+        stack: [],
+        micro: [],
+        task: ["timer → B"],
+        output: ["A", "E", "C", "D"],
+        line: null,
+        note: "取出并执行 D，输出 D。微任务队列清空。"
+      },
+      {
+        stack: [],
+        micro: [],
+        task: ["timer → B"],
+        output: ["A", "E", "C", "D"],
+        line: null,
+        note: "浏览器判断有渲染机会：如有 rAF 回调会在这里执行，随后样式 → 布局 → 绘制 → 提交给合成器。本示例没有 rAF 回调，因此控制台没有新输出。"
+      },
+      {
+        stack: [],
+        micro: [],
+        task: [],
+        output: ["A", "E", "C", "D", "B"],
+        line: null,
+        note: "渲染结束（或本轮没有渲染），事件循环取下一个任务：定时器回调输出 B。"
+      },
+      {
+        stack: [],
+        micro: [],
+        task: [],
+        output: ["A", "E", "C", "D", "B"],
+        line: null,
+        note: "之后进行下一轮微任务检查。示例结束；页面继续等待用户输入、网络、定时器等新任务。"
+      }
+    ];
+
+    const stackEl = $("#eventStack", lab);
+    const microEl = $("#eventMicro", lab);
+    const taskEl = $("#eventTasks", lab);
+    const outputEl = $("#eventOutput", lab);
+    const codeLines = $$(".code-line", lab);
+    const stepLabel = $("#eventStep", lab);
+    const noteEl = $("#eventExplain", lab);
+    const prev = $("#eventPrev", lab);
+    const next = $("#eventNext", lab);
+    const reset = $("#eventReset", lab);
+    let index = 0;
+
+    function chips(items, className) {
+      if (!items || items.length === 0) {
+        return '<span class="queue-empty">空</span>';
+      }
+      return items.map((item) => `<span class="queue-chip ${className}">${escapeHTML(item)}</span>`).join("");
+    }
+
+    function render() {
+      const step = steps[index];
+      stackEl.innerHTML = chips(step.stack, "queue-chip--stack");
+      microEl.innerHTML = chips(step.micro, "queue-chip--micro");
+      taskEl.innerHTML = chips(step.task, "queue-chip--task");
+      outputEl.innerHTML = chips(step.output, "queue-chip--out");
+      codeLines.forEach((line) => {
+        line.classList.toggle("is-current", Number(line.dataset.line) === step.line);
+      });
+      stepLabel.textContent = `步骤 ${index + 1} / ${steps.length}`;
+      noteEl.textContent = step.note;
+      prev.disabled = index === 0;
+      next.disabled = index === steps.length - 1;
+    }
+
+    prev.addEventListener("click", () => {
+      if (index > 0) {
+        index -= 1;
+        render();
+      }
+    });
+    next.addEventListener("click", () => {
+      if (index < steps.length - 1) {
+        index += 1;
+        render();
+      }
+    });
+    reset.addEventListener("click", () => {
+      index = 0;
+      render();
+    });
+
+    render();
+  }
+
+  /* ------------------------------------------------------------
+     5. 渲染管线逐站走
+     ------------------------------------------------------------ */
+  function initPipeLab() {
+    const lab = $("#pipeLab");
+    if (!lab) {
+      return;
+    }
+
+    const stages = [
+      {
+        title: "解析 HTML → DOM",
+        label: "STAGE 01 / 08",
+        desc: "HTML 字节流先经过 tokenizer 切成标签、文本和注释，再由 tree builder 构建 DOM。解析是增量、流式的，预加载扫描器会继续发现后续资源。",
+        worry: "卡点：同步脚本会暂停解析；阻塞渲染的样式表会让页面暂时不能绘制。",
+        meta: ["输入：HTML 字节流", "输出：DOM 树", "线程：主线程"]
+      },
+      {
+        title: "解析 CSS → CSSOM",
+        label: "STAGE 02 / 08",
+        desc: "样式表被解析成 CSSOM，处理层叠、继承与媒体查询等规则。样式表阻塞渲染；后续脚本通常也会等待它，因为脚本可能读取样式。",
+        worry: "卡点：首屏关键 CSS 太大，或误把非关键样式表放在渲染路径上。",
+        meta: ["输入：CSS 文本", "输出：CSSOM", "行为：渲染阻塞"]
+      },
+      {
+        title: "样式计算",
+        label: "STAGE 03 / 08",
+        desc: "浏览器把 DOM 节点与 CSS 规则匹配，计算每个元素的 computed style。选择器范围、继承和样式失效都会影响这一步的成本。",
+        worry: "卡点：大范围内频繁改样式、复杂选择器、频繁强制样式计算。",
+        meta: ["输入：DOM + CSSOM", "输出：样式树", "线程：主线程"]
+      },
+      {
+        title: "布局（Layout）",
+        label: "STAGE 04 / 08",
+        desc: "根据样式计算元素的尺寸与位置，形成布局树/fragment tree。几何关系相互影响，所以布局改动可能扩散到祖先、兄弟或整个子树。",
+        worry: "卡点：几何属性变化、窗口缩放、字体加载、频繁读写交替（布局抖动）。",
+        meta: ["输入：样式树 + 盒模型", "输出：几何信息", "俗称：重排"]
+      },
+      {
+        title: "绘制（Paint）",
+        label: "STAGE 05 / 08",
+        desc: "浏览器把需要绘制的元素转成绘制指令/显示列表，描述“画什么、画在哪里”。它还没有直接把每个像素涂出来；栅格化在更后面。",
+        worry: "卡点：大面积重绘、复杂阴影/滤镜/渐变、频繁改颜色类属性。",
+        meta: ["输入：布局信息", "输出：绘制指令", "俗称：重绘"]
+      },
+      {
+        title: "分层与提交（Commit）",
+        label: "STAGE 06 / 08",
+        desc: "主线程组织图层并准备提交给合成器。合成器可以独立处理滚动、transform/opacity 等动画；提交之后，主线程不必每帧都重新做完全部工作。",
+        worry: "卡点：图层过多导致显存与合成成本上涨；主线程生产太慢导致没有新内容可提交。",
+        meta: ["输入：绘制指令 + 图层", "输出：合成帧", "边界：Main → Compositor"]
+      },
+      {
+        title: "栅格化（Raster）",
+        label: "STAGE 07 / 08",
+        desc: "栅格线程或 GPU 把绘制指令转换成 tile（位图/纹理）。只有可见区域和预取区域需要被栅格化；大帧数据通常通过共享内存/图像传递。",
+        worry: "卡点：过大图层、过多纹理、GPU 内存压力。",
+        meta: ["输入：绘制指令 + 图层", "输出：tiles / textures", "执行：栅格线程 / GPU"]
+      },
+      {
+        title: "合成与显示（Composite & Display）",
+        label: "STAGE 08 / 08",
+        desc: "GPU 按图层顺序合成最终画面，显示合成器在合适的垂直同步节奏把帧送到屏幕。主线程忙时，已经交给合成器的滚动/动画仍可能继续顺滑。",
+        worry: "卡点：帧生产不稳、输入事件排队、主线程与合成器节奏不一致。",
+        meta: ["输入：tiles + 图层", "输出：屏幕上的帧", "节奏：vsync"]
+      }
+    ];
+
+    const nodes = $$(".pipe-node", lab);
+    const detail = $("#pipeDetail", lab);
+    const stepLabel = $("#pipeStep", lab);
+    const prev = $("#pipePrev", lab);
+    const next = $("#pipeNext", lab);
+    const reset = $("#pipeReset", lab);
+    let index = 0;
+
+    function render() {
+      const stage = stages[index];
+      nodes.forEach((node, nodeIndex) => {
+        node.classList.toggle("is-active", nodeIndex === index);
+        node.classList.toggle("is-done", nodeIndex < index);
+        node.setAttribute("aria-pressed", String(nodeIndex === index));
+      });
+      detail.innerHTML = `
+        <p class="pipe-detail-label">${escapeHTML(stage.label)}</p>
+        <h4>${escapeHTML(stage.title)}</h4>
+        <p>${escapeHTML(stage.desc)}</p>
+        <p class="pipe-worry">${escapeHTML(stage.worry)}</p>
+        <div class="pipe-meta">${stage.meta.map((item) => `<span>${escapeHTML(item)}</span>`).join("")}</div>
+      `;
+      stepLabel.textContent = `步骤 ${index + 1} / ${stages.length}`;
+      prev.disabled = index === 0;
+      next.disabled = index === stages.length - 1;
+    }
+
+    nodes.forEach((node, nodeIndex) => {
+      node.addEventListener("click", () => {
+        index = nodeIndex;
+        render();
+      });
+    });
+    prev.addEventListener("click", () => {
+      if (index > 0) {
+        index -= 1;
+        render();
+      }
+    });
+    next.addEventListener("click", () => {
+      if (index < stages.length - 1) {
+        index += 1;
+        render();
+      }
+    });
+    reset.addEventListener("click", () => {
+      index = 0;
+      render();
+    });
+
+    render();
+  }
+
+  /* ------------------------------------------------------------
+     6. 跨边界场景 tabs
+     ------------------------------------------------------------ */
+  function initSceneLab() {
+    const lab = $("#sceneLab");
+    if (!lab) {
+      return;
+    }
+
+    const tabs = $$(".scene-tab", lab);
+    const panels = $$(".scene-panel", lab);
+
+    function select(scene) {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.scene === scene;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.scenePanel !== scene;
+      });
+    }
+
+    if (tabs.length === 0) {
+      return;
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => select(tab.dataset.scene));
+    });
+    select(tabs[0].dataset.scene);
+  }
+
+  /* ------------------------------------------------------------
+     7. 自测
+     ------------------------------------------------------------ */
+  function initQuiz() {
+    const list = $("#quizList");
+    if (!list) {
+      return;
+    }
+
+    const scoreEl = $("#quizScore");
+    const summaryEl = $("#quizSummary");
+    const reset = $("#quizReset");
+    const cards = $$("[data-quiz]", list);
+    const total = cards.length;
+    let score = 0;
+    let answered = 0;
+
+    function updateSummary() {
+      if (answered < total) {
+        summaryEl.textContent = `已答 ${answered} / ${total} 题，答对 ${score} 题。`;
+        return;
+      }
+
+      let message;
+      if (score === total) {
+        message = "满分！你不仅记住了名词，也能解释它们在真实链路中的位置。";
+      } else if (score >= total * 0.8) {
+        message = "很稳。主干已经建立，剩下的错题回到对应章节对照一遍就更牢了。";
+      } else if (score >= total * 0.6) {
+        message = "基础不错，但还有几处边界没接上。建议重点重读事件循环、渲染管线与 IPC 三节。";
+      } else {
+        message = "别急着背结论。先回到 01 全景与 02 事件循环，把“谁在什么时候做什么”串成一条线，再回来做一次。";
+      }
+      summaryEl.textContent = `你答对了 ${score} / ${total} 题。${message}`;
+    }
+
+    function resetQuiz() {
+      score = 0;
+      answered = 0;
+      scoreEl.textContent = "0";
+      summaryEl.textContent = `完成 ${total} 道题后，这里会显示结果。`;
+      cards.forEach((card) => {
+        card.classList.remove("is-correct", "is-wrong");
+        delete card.dataset.answered;
+        $$(".option", card).forEach((option) => {
+          option.disabled = false;
+          option.classList.remove("is-correct", "is-wrong", "is-dim");
+        });
+        const state = $(".q-state", card);
+        state.textContent = "未作答";
+        const feedback = $(".quiz-feedback", card);
+        feedback.hidden = true;
+        feedback.classList.remove("is-wrong");
+        $(".quiz-verdict", card).textContent = "";
+      });
+    }
+
+    list.addEventListener("click", (event) => {
+      const button = event.target.closest(".option");
+      if (!button) {
+        return;
+      }
+      const card = button.closest("[data-quiz]");
+      if (!card || card.dataset.answered === "true") {
+        return;
+      }
+
+      const answer = card.dataset.answer;
+      const selected = button.dataset.opt;
+      const correct = selected === answer;
+      card.dataset.answered = "true";
+
+      const options = $$(".option", card);
+      options.forEach((option) => {
+        option.disabled = true;
+        if (option.dataset.opt === answer) {
+          option.classList.add("is-correct");
+        } else if (option === button) {
+          option.classList.add("is-wrong");
+        } else {
+          option.classList.add("is-dim");
+        }
+      });
+
+      card.classList.add(correct ? "is-correct" : "is-wrong");
+      const state = $(".q-state", card);
+      state.textContent = correct ? "答对" : "答错";
+
+      const feedback = $(".quiz-feedback", card);
+      feedback.hidden = false;
+      feedback.classList.toggle("is-wrong", !correct);
+      $(".quiz-verdict", card).textContent = correct ? "回答正确" : "再想一想";
+
+      answered += 1;
+      if (correct) {
+        score += 1;
+      }
+      scoreEl.textContent = String(score);
+      updateSummary();
+    });
+
+    reset.addEventListener("click", resetQuiz);
+    updateSummary();
+  }
+
+  /* ------------------------------------------------------------
+     8. 启动
+     ------------------------------------------------------------ */
+  highlightAll();
+  initChrome();
+  initProcessLab();
+  initEventLab();
+  initPipeLab();
+  initSceneLab();
+  initQuiz();
+})();
+</script>
+</body>
+</html>
